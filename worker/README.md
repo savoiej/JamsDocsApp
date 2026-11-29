@@ -60,4 +60,12 @@ cat fake_result.json
 }
 ```
 
-`converter/` is the converter itself. Its README, accuracy numbers and job settings are documented in the scan2cad package. The job settings SITREP sends are `scale` (e.g. `1/8=1`; leave it out to read the scale from the sheet) and `tag_formats` (e.g. `[BLPSVW]H#-#-#-##`).
+`converter/` is the converter itself. Its README, accuracy numbers and job settings are documented in the scan2cad package. The job settings SITREP sends are `scale` (e.g. `1/8=1`; leave it out to read the scale from the sheet), `tag_formats` (e.g. `[BLPSVW]H#-#-#-##`), and optionally `clean`.
+
+## Clean floor plan (`clean` setting, scans only)
+`{"text","tags","symbols","leaders","border","heavy": true/false, "symbol_max_ft": 3}`. `converter/clean.py` erases those kinds of marks from the scan and keeps walls, doors, stairs, fixtures and grid lines. The worker then uploads `assets.clean_plan` (the picture) and `assets.clean_dxf_zip` (the clean picture traced to DXF). Device-tag positions (`u`, `v`) apply to both plans, because the clean image is the same size.
+
+- `symbol_max_ft`: the largest closed shape removed as a symbol, at the drawing's scale. Anything bigger (display tables, islands, counters) stays.
+- `heavy`: also erases bold strokes (cable tray, conduit). This can take bold walls too, so it's off by default.
+- Results on test sheets: E-143 (sound, security and fire alarm) comes out nearly clean. Dense power sheets like E-142 come out cleaner but not spotless, because symbols drawn into the linework can't be separated from it reliably.
+- Adds about 15 seconds to a job, and peak memory is unchanged (about 735 MB).

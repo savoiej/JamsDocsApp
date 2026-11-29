@@ -8715,26 +8715,40 @@ function cmdkClose(){if(!CMDK)return;CMDK.el.remove();CMDK=null}
    (file storage + the worker); on claude.ai it says so. */
 const CV_SCALES=[['','Read it from the sheet'],['1/16=1','1/16" = 1\'-0"'],['3/32=1','3/32" = 1\'-0"'],['1/8=1','1/8" = 1\'-0"'],['3/16=1','3/16" = 1\'-0"'],['1/4=1','1/4" = 1\'-0"'],['3/8=1','3/8" = 1\'-0"'],['1/2=1','1/2" = 1\'-0"'],['1:10',"1\" = 10'"],['1:20',"1\" = 20'"],['1:50','1:50'],['1:100','1:100']];
 let cvPoll=null;
+const CV_CLEAN_DEF={on:false,text:true,tags:true,symbols:true,leaders:true,border:true,heavy:false,ft:3};
+const CV_CLEAN_OPTS=[['text','Text and labels','Room names, notes, numbers'],['tags','Device tags','Boxed tags like SH1-1-1-41'],
+  ['symbols','Device symbols','Outlets, speakers, cameras and other small marks'],['leaders','Leader lines','Loose lines pointing to notes'],
+  ['border','Border and title block','Everything outside the drawing frame'],['heavy','Bold trade lines','Cable tray, conduit and other heavy lines. Can also take bold walls.']];
+const cvCleanPrefs=()=>({...CV_CLEAN_DEF,...(S.design.cvClean||{})});
+const cvCleanSettings=c=>c&&c.on?{text:!!c.text,tags:!!c.tags,symbols:!!c.symbols,leaders:!!c.leaders,border:!!c.border,heavy:!!c.heavy,symbol_max_ft:+c.ft||3}:undefined;
 const cvApi=async(path,opt)=>{const r=await fetch('/api/convert'+(path||''),{credentials:'same-origin',...(opt||{}),headers:{'content-type':'application/json',...((opt&&opt.headers)||{})}});
   let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.message)||('HTTP '+r.status));return j};
 const cvFmts=()=>{const d=S.design;return Array.isArray(d.cvFmt)?d.cvFmt:[]};
 function cvOpen(){
   if(!ASSETS){toast('Scan to CAD runs on app.jamsdocsanddesigns.com, where drawings can be stored and converted.');return}
-  const f=S.cvf||(S.cvf={page:0,pages:0,scale:'',fmt:cvFmts().join('\n')}),ov=$('#overlay');
+  const f=S.cvf||(S.cvf={page:0,pages:0,scale:'',fmt:cvFmts().join('\n'),clean:cvCleanPrefs()}),ov=$('#overlay'),cl=f.clean||(f.clean=cvCleanPrefs());
   ov.innerHTML=`<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="cvH"><div class="dlgtop"><span>SCAN TO CAD</span><button class="btn sm" data-act="closeOverlay">Close</button></div>
    <div style="padding:18px;display:flex;flex-direction:column;gap:14px">
     <h2 id="cvH" style="margin:0;font-family:var(--f-display);font-size:26px">Turn a drawing PDF into CAD</h2>
     <p class="note" style="margin:0">Works on scans and on PDFs exported from CAD. You get a layered DXF at true scale, the plan on this floor, and the device tags read off the sheet, ready to place as devices. A full sheet takes a few minutes.</p>
-    <label class="btn filebtn" style="align-self:flex-start">${f.file?'Choose a different PDF':'Choose a PDF'}<input type="file" id="cvFile" accept="application/pdf,.pdf" aria-label="Drawing PDF to convert"></label>
-    ${f.file?`<div class="kv"><span>Drawing</span><b>${esc(f.file.name)}</b></div>`:''}
-    <div class="row2">
+    ${f.remake?`<div class="kv"><span>Drawing</span><b>${esc(f.remake.name)}${f.remake.page?` · page ${f.remake.page+1}`:''} (already uploaded)</b></div>`
+     :`<label class="btn filebtn" style="align-self:flex-start">${f.file?'Choose a different PDF':'Choose a PDF'}<input type="file" id="cvFile" accept="application/pdf,.pdf" aria-label="Drawing PDF to convert"></label>
+    ${f.file?`<div class="kv"><span>Drawing</span><b>${esc(f.file.name)}</b></div>`:''}`}
+    <div class="row2"${f.remake?' hidden':''}>
      <label class="field" for="cvPage">Page${f.pages>1?` (of ${f.pages})`:''}<input id="cvPage" type="number" min="1" max="${Math.max(1,f.pages||9999)}" value="${(f.page||0)+1}"></label>
      <label class="field" for="cvScale">Drawing scale<select id="cvScale">${CV_SCALES.map(([v,l])=>`<option value="${esc(v)}"${v===f.scale?' selected':''}>${esc(l)}</option>`).join('')}</select></label></div>
     <label class="field" for="cvFmt">Device tag formats <span class="muted">(optional, one per line)</span><textarea id="cvFmt" rows="3" placeholder="[BLPSVW]H#-#-#-##&#10;[BLPSVW]M-#-#-##" spellcheck="false" style="font-family:var(--f-mono,monospace)">${esc(f.fmt||'')}</textarea></label>
     <p class="muted" style="margin:-6px 0 0;font-size:12px"># is a digit, A is any letter, [ABC] is one of those letters; anything else is written as is. These are the boxed tags on the drawing, like SH1-1-1-41. Leave it empty to skip reading tags.</p>
+    <fieldset style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0">
+     <legend style="padding:0 6px;font-weight:600">Clean floor plan</legend>
+     <label class="check"><input type="checkbox" id="cvCleanOn"${cl.on?' checked':''}> Also make a clean version with the markup removed</label>
+     ${cl.on?`<p class="muted" style="margin:6px 0 8px;font-size:12px">Scanned drawings only. Walls, doors, stairs, fixtures and grid lines stay. Works best on lighter sheets; dense power sheets come out cleaner but not spotless.</p>
+     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px">${CV_CLEAN_OPTS.map(([k,l,d])=>`<label class="check" title="${esc(d)}"><input type="checkbox" data-cvclean="${k}"${cl[k]?' checked':''}> ${esc(l)}<span class="muted" style="display:block;font-size:11px;margin-left:24px">${esc(d)}</span></label>`).join('')}</div>
+     <label class="field" for="cvSymFt" style="margin-top:8px;max-width:320px">Remove symbols up to<select id="cvSymFt">${[[1.5,'1½ ft (keep small fixtures)'],[2,'2 ft'],[3,'3 ft (recommended)'],[5,'5 ft (also small furniture)']].map(([v,l])=>`<option value="${v}"${+cl.ft===v?' selected':''}>${l}</option>`).join('')}</select></label>`:''}
+    </fieldset>
     <div id="cvRecent" class="muted" style="font-size:13px">Loading recent conversions…</div>
    </div>
-   <div class="dlgfoot"><button class="btn" data-act="closeOverlay">Cancel</button><button class="btn primary" data-act="cvStart"${f.file?'':' disabled'}>Convert</button></div></div>`;
+   <div class="dlgfoot"><button class="btn" data-act="closeOverlay">Cancel</button><button class="btn primary" data-act="cvStart"${f.file||f.remake?'':' disabled'}>${f.remake?'Make it':'Convert'}</button></div></div>`;
   ov.hidden=false;cvRecent()}
 async function cvRecent(){const el=$('#cvRecent');if(!el)return;
   let jobs=[];try{jobs=(await cvApi('')).jobs||[]}catch(e){el.textContent='';return}
@@ -8743,21 +8757,29 @@ async function cvRecent(){const el=$('#cvRecent');if(!el)return;
   const st={queued:'Waiting',running:'Converting',done:'Done',error:'Failed',cancelled:'Cancelled'};
   el.innerHTML=`<div class="plh" style="margin-bottom:6px">Recent conversions</div><div class="svhits">${jobs.slice(0,8).map(j=>`<button data-act="cvLoad" data-id="${esc(j.id)}"><span>${esc(j.file_name)}${j.page?` · page ${j.page+1}`:''}</span><span class="muted">${esc(st[j.status]||j.status)} · ${esc(String(j.created_at||'').slice(0,10))}</span></button>`).join('')}</div>`}
 function cvKeep(){const f=S.cvf||(S.cvf={});const v=id=>{const e=$('#'+id);return e?e.value:undefined};
-  const p=v('cvPage');if(p!==undefined)f.page=Math.max(0,(Math.round(+p)||1)-1);const sc=v('cvScale');if(sc!==undefined)f.scale=sc;const fm=v('cvFmt');if(fm!==undefined)f.fmt=fm;return f}
+  const p=v('cvPage');if(p!==undefined)f.page=Math.max(0,(Math.round(+p)||1)-1);const sc=v('cvScale');if(sc!==undefined)f.scale=sc;const fm=v('cvFmt');if(fm!==undefined)f.fmt=fm;
+  const cl=f.clean||(f.clean=cvCleanPrefs()),on=$('#cvCleanOn');if(on)cl.on=on.checked;
+  document.querySelectorAll('[data-cvclean]').forEach(e=>{cl[e.dataset.cvclean]=e.checked});const ft=v('cvSymFt');if(ft!==undefined)cl.ft=+ft;return f}
 async function cvPick(file){if(!file)return;const f=cvKeep();
   if(!(file.type==='application/pdf'||/\.pdf$/i.test(file.name||''))){toast('Pick a PDF.');return}
   if(file.size>200*1024*1024){toast('That PDF is over 200 MB. Save just the sheets you need.');return}
   f.file=file;f.pages=0;f.page=0;cvOpen();
-  try{const lib=await loadPdfjs(),doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;f.pages=doc.numPages;if(S.cvf===f&&$('#cvH'))cvOpen()}catch(e){}}
-async function cvStart(){const f=cvKeep();if(!f.file){toast('Choose a PDF first.');return}
+  try{const lib=await loadPdfjs(),doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;f.pages=doc.numPages;if(S.cvf===f&&$('#cvH')){cvKeep();cvOpen()}}catch(e){}}
+async function cvStart(){const f=cvKeep();if(!f.file&&!f.remake){toast('Choose a PDF first.');return}
   if(f.pages&&f.page>=f.pages){toast(`That PDF has ${plural(f.pages,'page')}.`);return}
   const fmts=String(f.fmt||'').split(/\n+/).map(s=>s.trim()).filter(Boolean).slice(0,12);
-  mut(()=>{S.design.cvFmt=fmts});
+  const clean=cvCleanSettings(f.clean);
+  mut(()=>{S.design.cvFmt=fmts;S.design.cvClean={...f.clean}});
   const b=$('[data-act="cvStart"]');if(b){b.disabled=true;b.textContent='Uploading…'}
-  try{const up=await ASSETS.upload(f.file,{type:'application/pdf'});
-    const j=await cvApi('',{method:'POST',body:JSON.stringify({asset:up.id,fileName:f.file.name,page:f.page,settings:{scale:f.scale||undefined,tag_formats:fmts.length?fmts:undefined}})});
+  try{const asset=f.remake?f.remake.asset:(await ASSETS.upload(f.file,{type:'application/pdf'})).id;
+    const j=await cvApi('',{method:'POST',body:JSON.stringify({asset,fileName:f.remake?f.remake.name:f.file.name,page:f.remake?f.remake.page:f.page,
+      settings:{scale:f.scale||undefined,tag_formats:fmts.length?fmts:undefined,clean}})});
     S.cvf=null;cvWatch(j.id)}
-  catch(e){toast('Couldn’t start the conversion: '+(e&&e.message||'try again.'));if(b){b.disabled=false;b.textContent='Convert'}}}
+  catch(e){toast('Couldn’t start the conversion: '+(e&&e.message||'try again.'));if(b){b.disabled=false;b.textContent=f.remake?'Make it':'Convert'}}}
+/* make a clean version of a drawing that's already converted: same PDF, page and settings, cleanup on */
+function cvRemake(){const c=S.cv,j=c&&c.job;if(!j||!j.input_asset){toast('Open the conversion again, then try.');return}
+  const st=j.settings||{},cl={...cvCleanPrefs(),on:true};
+  S.cvf={remake:{asset:j.input_asset,name:j.file_name,page:j.page||0},page:j.page||0,pages:0,scale:st.scale||'',fmt:(st.tag_formats||cvFmts()).join('\n'),clean:cl};cvOpen()}
 function cvWatch(id){S.cv={id,job:null};cvProgress();clearInterval(cvPoll);
   const tick=async()=>{if(!S.cv||S.cv.id!==id){clearInterval(cvPoll);return}
     let job;try{job=await cvApi('/'+id)}catch(e){return}
@@ -8779,7 +8801,7 @@ function cvShow(){const c=S.cv,j=c&&c.job,ov=$('#overlay');if(!j)return;
   if(j.status!=='done'){ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cvEH" id="cvRes"><div class="dlgtop"><span>SCAN TO CAD</span><button class="btn sm" data-act="closeOverlay">Close</button></div>
     <div style="padding:18px"><h2 id="cvEH" style="margin:0 0 8px;font-family:var(--f-display);font-size:24px">${esc(j.file_name)}</h2><p style="margin:0">${j.status==='cancelled'?'This conversion was stopped.':'The conversion didn’t finish: '+esc(j.error||'unknown problem')}</p></div>
     <div class="dlgfoot"><button class="btn primary" data-act="cvOpen">Convert a drawing</button></div></div>`;ov.hidden=false;return}
-  const r=c.res||{},sh=r.sheet||{},a=r.assets||{},tags=r.tags||[],done=cvDone(),bg=PB(),onThis=!!(bg&&bg.from==='scan2cad:'+c.id);
+  const r=c.res||{},sh=r.sheet||{},a=r.assets||{},tags=r.tags||[],done=cvDone(),bg=PB(),onThis=!!(bg&&String(bg.from||'').split(':clean')[0]==='scan2cad:'+c.id),onClean=!!(bg&&bg.from==='scan2cad:'+c.id+':clean'),onOrig=onThis&&!onClean;
   const ok=tags.filter(t=>t.status==='ok'),rev=tags.filter(t=>t.status!=='ok'),fixes=c.fix||(c.fix={}),oks=c.ok||(c.ok={});
   const nChecked=rev.filter(t=>{const i=tags.indexOf(t),v=fixes[i]!=null?fixes[i]:t.tag;return oks[i]&&v&&!done[v]}).length;
   const placed=Object.keys(done).length;
@@ -8789,9 +8811,12 @@ function cvShow(){const c=S.cv,j=c&&c.job,ov=$('#overlay');if(!j)return;
     <div class="kv"><span>Scale</span><b>${sh.real_w_mm?esc(sh.scale_source||'')+` · sheet is ${(sh.real_w_mm/304.8).toFixed(0)} ft wide`:'Not found on the sheet. Set it on the plan with two points a known distance apart.'}</b></div>
     ${tags.length?`<div class="kv"><span>Device tags</span><b>${plural(tags.length,'tag')} read · ${ok.length} confident · ${rev.length} to check${placed?` · ${placed} added as devices`:''}</b></div>`:''}
     <div class="actions" style="flex-wrap:wrap">
-     <button class="btn${onThis?'':' primary'}" data-act="cvPlan">${onThis?'Plan is on this floor':'Put the plan on this floor'}</button>
+     <button class="btn${onThis?'':' primary'}" data-act="cvPlan">${onOrig?'Plan is on this floor':'Put the plan on this floor'}</button>
+     ${a.clean_plan?`<button class="btn" data-act="cvPlan" data-which="clean">${onClean?'Clean plan is on this floor':'Put the clean plan on this floor'}</button>`
+       :(r.kind==='raster'&&j.input_asset?`<button class="btn" data-act="cvRemake" title="Convert this drawing again with the markup removed">Make a clean version</button>`:'')}
      ${tags.length?`<button class="btn${onThis?' primary':''}" data-act="cvAdd" data-which="ok"${onThis?'':' disabled title="Put the plan on this floor first"'}>Add ${ok.filter(t=>!done[t.tag]).length} confident tags as devices</button>`:''}
      ${a.dxf_zip?`<a class="btn" href="/_blob/${esc(a.dxf_zip)}" download>Download DXF (zip)</a>`:''}
+     ${a.clean_dxf_zip?`<a class="btn" href="/_blob/${esc(a.clean_dxf_zip)}" download>Download clean DXF (zip)</a>`:''}
      ${a.tags_csv?`<a class="btn" href="/_blob/${esc(a.tags_csv)}" download>Tag list (CSV)</a>`:''}</div>
     ${rev.length?`<div class="plh">Check these tags <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· compare each with the scan, fix the text if needed and tick it</span></div>
      <div style="display:flex;flex-direction:column;gap:8px">${rev.map(t=>{const i=tags.indexOf(t),val=fixes[i]!=null?fixes[i]:t.tag,isDone=val&&done[val];
@@ -8807,19 +8832,20 @@ function cvShow(){const c=S.cv,j=c&&c.job,ov=$('#overlay');if(!j)return;
 /* update the 'Add N ticked tags' button in place (re-drawing the dialog mid-edit would lose focus and clicks) */
 function cvRevBtn(){const c=S.cv,b=$('[data-act="cvAdd"][data-which="rev"]');if(!c||!b||!c.res)return;const tags=c.res.tags||[],done=cvDone(),fixes=c.fix||{},oks=c.ok||{},bg=PB();
   const n=tags.filter((t,i)=>{const v=fixes[i]!=null?fixes[i]:t.tag;return t.status!=='ok'&&oks[i]&&v&&!done[v]}).length;
-  b.textContent=`Add ${plural(n,'ticked tag')} as devices`;b.disabled=!(n&&bg&&bg.from==='scan2cad:'+c.id)}
-async function cvPlan(){const c=S.cv,r=c&&c.res;if(!r||!r.assets||!r.assets.plan)return;
+  b.textContent=`Add ${plural(n,'ticked tag')} as devices`;b.disabled=!(n&&bg&&String(bg.from||'').split(':clean')[0]==='scan2cad:'+c.id)}
+async function cvPlan(el){const c=S.cv,r=c&&c.res,clean=!!(el&&el.dataset&&el.dataset.which==='clean');if(!r||!r.assets)return;
+  const pa=clean?r.assets.clean_plan:r.assets.plan;if(!pa)return;
   toast('Loading the plan…');let bmp;
-  try{const res=await fetch('/_blob/'+r.assets.plan,{credentials:'same-origin'});if(!res.ok)throw 0;bmp=await createImageBitmap(await res.blob())}catch(e){toast('Couldn’t load the plan image.');return}
+  try{const res=await fetch('/_blob/'+pa,{credentials:'same-origin'});if(!res.ok)throw 0;bmp=await createImageBitmap(await res.blob())}catch(e){toast('Couldn’t load the plan image.');return}
   const cnv=document.createElement('canvas');cnv.width=bmp.width;cnv.height=bmp.height;const x=cnv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cnv.width,cnv.height);x.drawImage(bmp,0,0);
-  const sh=r.sheet||{};await bgFromCanvas(cnv,c.job.file_name.replace(/\.pdf$/i,''),{mmW:sh.real_w_mm||undefined,clear:true,src:'scan2cad:'+c.id,quiet:true});
+  const sh=r.sheet||{};await bgFromCanvas(cnv,c.job.file_name.replace(/\.pdf$/i,'')+(clean?' (clean)':''),{mmW:sh.real_w_mm||undefined,clear:true,src:'scan2cad:'+c.id+(clean?':clean':''),quiet:true});
   if(!onPlan())setSheet('plan');else{refreshDesign();requestAnimationFrame(()=>{fit();cam.init=true})}
   toast(sh.real_w_mm?'The plan is on this floor at true scale.':'The plan is on this floor. Click two points a known distance apart to set the scale.');
   if($('#cvRes'))cvShow()}
 function cvProduct(letter){const id='CV-DEV-'+(letter||'X');let p=byId(id);
   if(!p){p={id,mfr:'From drawing',model:`${letter?letter+'-series ':''}tagged device`,cat:'Other',desc:'Device read from a scanned drawing. Swap in the real equipment when you know it.',cost:0,msrp:0,labor:0,ins:[],outs:[],ru:0,watts:0,mount:'wall',imgs:[]};lib.push(p)}
   return p}
-function cvAdd(el){const c=S.cv,r=c&&c.res,bg=PB();if(!r||!bg||bg.from!=='scan2cad:'+c.id){toast('Put the plan on this floor first.');return}
+function cvAdd(el){const c=S.cv,r=c&&c.res,bg=PB();if(!r||!bg||String(bg.from||'').split(':clean')[0]!=='scan2cad:'+c.id){toast('Put the plan on this floor first.');return}
   const tags=r.tags||[],which=el&&el.dataset.which,fixes=c.fix||{};
   const pick=tags.map((t,i)=>({t,i,tag:String(which==='rev'?(fixes[i]!=null?fixes[i]:t.tag):t.tag||'').trim().toUpperCase().slice(0,24)}))
     .filter(o=>which==='rev'?o.t.status!=='ok'&&(c.ok||{})[o.i]:o.t.status==='ok').filter(o=>o.tag);
@@ -8829,7 +8855,7 @@ function cvAdd(el){const c=S.cv,r=c&&c.res,bg=PB();if(!r||!bg||bg.from!=='scan2c
     add.forEach(o=>{const p=cvProduct(o.tag[0]),pos=svPos('',p),nd={uid:nid(),pid:p.id,x:pos.x,y:pos.y,tag:o.tag,label:'From '+c.job.file_name,
       fp:{x:Math.round(bg.x+o.t.u*bg.w),y:Math.round(bg.y+o.t.v*bg.h),rot:0,...flTag()}};S.design.nodes.push(nd);dd[o.tag]=1;have.add(o.tag)})});
   refreshDesign();badges();toast(`${plural(add.length,'device')} added on the plan.${pick.length>add.length?` ${pick.length-add.length} already existed.`:''}`);cvShow()}
-Object.assign(A,{cvOpen(){cvOpen()},cvStart(){cvStart()},cvLoad(el){cvLoad(el.dataset.id)},cvPlan(){cvPlan()},cvAdd(el){cvAdd(el)},
+Object.assign(A,{cvOpen(){cvOpen()},cvStart(){cvStart()},cvLoad(el){cvLoad(el.dataset.id)},cvPlan(el){cvPlan(el)},cvRemake(){cvRemake()},cvAdd(el){cvAdd(el)},
   cvAlt(el){const c=S.cv;if(!c)return;(c.fix||(c.fix={}))[+el.dataset.i]=el.dataset.v;(c.ok||(c.ok={}))[+el.dataset.i]=1;cvShow()},
   async cvCancel(){const c=S.cv;if(!c)return;try{await cvApi('/'+c.id,{method:'POST',body:JSON.stringify({action:'cancel'})})}catch(e){}clearInterval(cvPoll);S.cv=null;closeOverlay();toast('Conversion stopped.')}});
 
@@ -8868,6 +8894,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='tkSd'){const dd=$('#tkDd');if(dd&&dd.value&&dd.value<t.value)dd.value=t.value;return}
   if(t.id==='bgFile'||t.id==='bgFile2'){handleBgFile(t.files&&t.files[0]);t.value='';return}
   if(t.id==='cvFile'){cvPick(t.files&&t.files[0]);t.value='';return}
+  if(t.id==='cvCleanOn'){cvKeep();cvOpen();return}
   if(t.dataset&&t.dataset.cvfix!=null){if(S.cv){const i=+t.dataset.cvfix;(S.cv.fix||(S.cv.fix={}))[i]=t.value.trim().toUpperCase();(S.cv.ok||(S.cv.ok={}))[i]=t.value.trim()?1:0;
     const cb=$(`[data-cvok="${i}"]`);if(cb)cb.checked=!!t.value.trim();cvRevBtn()}return}
   if(t.dataset&&t.dataset.cvok!=null){if(S.cv){(S.cv.ok||(S.cv.ok={}))[+t.dataset.cvok]=t.checked?1:0;cvRevBtn()}return}

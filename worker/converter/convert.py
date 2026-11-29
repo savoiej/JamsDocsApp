@@ -6,6 +6,8 @@ job.json (all optional):
   scale           "1/8=1" (architectural, inch = foot) | "1:100" | omit = read from the sheet
   tag_formats     ["[BLPSVW]H#-#-#-##", ...]   omit = skip device-tag reading
   symbols_config  path to symbols JSON (example boxes / template images), relative to job.json
+  clean           {"text","tags","symbols","leaders","heavy","border": true/false, "symbol_max_ft": 3}
+                  also make a clean floor plan (scans only): <name>_clean.png + <name>_clean.dxf
 
 Outputs in out_dir:  <name>.dxf, <name>_scan.png (raster only), <name>_device_tags.csv,
                      <name>_devices.csv, <name>_review.png, report.json
@@ -132,6 +134,26 @@ print(f'[{time.time()-T0:5.0f}s] scale: 1 paper in = {R:g} real in ({src})', flu
 # ---------------- 8. DXF + review sheet ----------------
 shutil.copy(up, os.path.join(a.out, name + '_scan.png'))
 step('write_dxf', PY + [os.path.join(HERE, 'write_dxf.py'), wd, os.path.join(a.out, name + '.dxf'), str(S), name + '_scan.png'])
+
+# ---------------- 8b. clean floor plan (optional) ----------------
+if job.get('clean'):
+    c = dict(job['clean'])
+    ft = float(c.pop('symbol_max_ft', 3) or 3)
+    # 1 real foot = 12/R paper inches = 3600/R px on the 300-dpi page
+    c['symbol_max_px'] = int(round(ft * 3600 / R)) if R and R > 1 else 112
+    cfile = os.path.join(wd, 'clean_options.json'); json.dump(c, open(cfile, 'w'))
+    step('clean', PY + [os.path.join(HERE, 'clean.py'), wd, cfile])
+    # trace the clean picture into its own DXF: a work folder with the clean page and no text
+    wdc = os.path.join(a.out, '_clean'); os.makedirs(wdc, exist_ok=True)
+    shutil.copy(os.path.join(wd, 'clean.npy'), os.path.join(wdc, 'upright.npy'))
+    shutil.copy(os.path.join(wd, 'clean.png'), os.path.join(wdc, 'upright.png'))
+    hdr = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
+    for f in ('ocr_h.tsv', 'ocr_v.tsv'):
+        open(os.path.join(wdc, f), 'w').write(hdr)
+    step('clean_vectorize', PY + [os.path.join(HERE, 'vectorize.py'), wdc])
+    shutil.copy(os.path.join(wd, 'clean.png'), os.path.join(a.out, name + '_clean.png'))
+    step('clean_dxf', PY + [os.path.join(HERE, 'write_dxf.py'), wdc, os.path.join(a.out, name + '_clean.dxf'), str(S), name + '_clean.png'])
+    report['clean'] = json.load(open(os.path.join(wd, 'clean_report.json')))
 
 im = load_page(up)
 tiles = []

@@ -22,7 +22,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   if (!UUID.test(id)) return NextResponse.json({ message: "Not found." }, { status: 404 });
   const { data, error } = await v.supabase
     .from("conversions")
-    .select("id,created_at,file_name,page,settings,status,progress,started_at,finished_at,result,error,project_ref")
+    .select("id,created_at,file_name,input_asset,page,settings,status,progress,started_at,finished_at,result,error,project_ref")
     .eq("id", id)
     .maybeSingle();
   if (error) return NextResponse.json({ message: "Couldn't load the conversion." }, { status: 500 });
