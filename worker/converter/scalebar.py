@@ -31,8 +31,10 @@ def find_scale(tsv, dpi=300, img_path=None):
     R, why = _vote(read_words(tsv), dpi)
     if R or not img_path:
         return R, why
-    import cv2, subprocess, tempfile, os
-    im = cv2.imread(img_path, cv2.IMREAD_GRAYSCALE)
+    import cv2, subprocess, tempfile, os, sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from pageimg import load as load_page
+    im = load_page(img_path)
     for s in [w for w in read_words(tsv) if 'SCALE' in w['t'].upper()]:
         x0, y0 = max(0, s['x'] - 50), max(0, s['y'] - 80)
         x1, y1 = min(im.shape[1], s['x'] + 2200), min(im.shape[0], s['y'] + 220)

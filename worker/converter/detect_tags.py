@@ -14,31 +14,44 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tagfmt import TagFormats
 wd = sys.argv[1]
 FMT = TagFormats(json.load(open(sys.argv[2]))['tag_formats'])
-img = cv2.imread(os.path.join(wd, 'upright.png'), cv2.IMREAD_GRAYSCALE)
+from pageimg import load as load_page
+img = load_page(os.path.join(wd, 'upright.png'))
 H, W = img.shape
-ink = (img < 128).astype(np.uint8) * 255
-
 # ---------- 1. find tag cells: rectangular white holes enclosed by ink ----------
-cnts, hier = cv2.findContours(ink, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+# Done in tiles (with a margin wider than any tag) so memory stays at one tile, not the whole sheet.
+T, M = 2000, 450
 cells = []
-for i, c in enumerate(cnts):
-    if hier[0][i][3] == -1:
-        continue
-    x, y, w, h = cv2.boundingRect(c)
-    if not (16 <= h <= 45 and 60 <= w <= 420 and w / h >= 2.5):
-        continue
-    if cv2.contourArea(c) / (w * h) < 0.80:
-        continue
-    # the frame must be solid ink on all four sides (rejects open leaders / "BRACED" notes)
-    fr = ink[max(0, y - 3):y + h + 3, max(0, x - 3):x + w + 3] > 0
-    sides = [fr[:3].mean(), fr[-3:].mean(), fr[:, :3].mean(), fr[:, -3:].mean()]
-    if min(sides) < 0.6:
-        continue
-    inner = ink[y + 2:y + h - 2, x + 2:x + w - 2]
-    fill = inner.mean() / 255
-    if not (0.05 <= fill <= 0.55):
-        continue
-    cells.append([x, y, w, h])
+for ty in range(0, H, T):
+    for tx in range(0, W, T):
+        X0, Y0 = max(0, tx - M), max(0, ty - M)
+        X1, Y1 = min(W, tx + T + M), min(H, ty + T + M)
+        ink = (img[Y0:Y1, X0:X1] < 128).astype(np.uint8) * 255
+        if not ink.any():
+            continue
+        cnts, hier = cv2.findContours(ink, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        if hier is None:
+            continue
+        for i, c in enumerate(cnts):
+            if hier[0][i][3] == -1:
+                continue
+            x, y, w, h = cv2.boundingRect(c)
+            if not (tx <= x + X0 < tx + T and ty <= y + Y0 < ty + T):   # each cell belongs to one tile
+                continue
+            if not (16 <= h <= 45 and 60 <= w <= 420 and w / h >= 2.5):
+                continue
+            if cv2.contourArea(c) / (w * h) < 0.80:
+                continue
+            # the frame must be solid ink on all four sides (rejects open leaders / "BRACED" notes)
+            fr = ink[max(0, y - 3):y + h + 3, max(0, x - 3):x + w + 3] > 0
+            sides = [fr[:3].mean(), fr[-3:].mean(), fr[:, :3].mean(), fr[:, -3:].mean()]
+            if min(sides) < 0.6:
+                continue
+            inner = ink[y + 2:y + h - 2, x + 2:x + w - 2]
+            fill = inner.mean() / 255
+            if not (0.05 <= fill <= 0.55):
+                continue
+            cells.append([x + X0, y + Y0, w, h])
+        del cnts, hier, ink
 # merge cells split by a leader line crossing the tag (same row, touching)
 cells.sort(key=lambda b: (b[1], b[0]))
 merged = True
@@ -114,7 +127,7 @@ def read_cell(idx):
                 status=status, alts=[a for a, _ in votes.most_common(3)[1:]],
                 votes=dict(votes), nvar=n)
 
-with ThreadPoolExecutor(max_workers=4) as ex:
+with ThreadPoolExecutor(max_workers=int(os.environ.get("CONVERTER_JOBS", "2"))) as ex:
     tags = list(ex.map(read_cell, range(len(cells))))
 tags = [t for t in tags if t['status'] != 'not_tag']
 c = Counter(t['status'] for t in tags)

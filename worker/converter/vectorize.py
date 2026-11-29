@@ -10,9 +10,10 @@ from skan import Skeleton
 
 wd = sys.argv[1]
 t0 = time.time()
-img = cv2.imread(os.path.join(wd, 'upright.png'), cv2.IMREAD_GRAYSCALE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pageimg import load as load_page
+img = load_page(os.path.join(wd, 'upright.png'))
 H, W = img.shape
-ink = (img < 128).astype(np.uint8)
 
 # ---------------- OCR text ----------------
 def load_tsv(path):
@@ -74,9 +75,15 @@ for t in group_lines(load_tsv(os.path.join(wd, 'ocr_h.tsv')), strict=False):
     texts.append(t)
 
 # vertical pass: image was rotated 90deg clockwise; map back. (x',y') -> (x=y', y=H-1-x')
-hmask = np.zeros((H, W), np.uint8)
-for t in texts:
-    x0, y0, x1, y1 = t['box']; hmask[y0:y1, x0:x1] = 1
+# (overlap with horizontal text is checked box-to-box: a full-page mask would cost 155 MB)
+hboxes = [t['box'] for t in texts]
+def overlap_frac(b):
+    x0, y0, x1, y1 = b; area = max(1, (x1 - x0) * (y1 - y0)); cov = 0
+    for h in hboxes:
+        ox = min(x1, h[2]) - max(x0, h[0]); oy = min(y1, h[3]) - max(y0, h[1])
+        if ox > 0 and oy > 0:
+            cov += ox * oy
+    return cov / area
 for t in group_lines(load_tsv(os.path.join(wd, 'ocr_v.tsv')), strict=True):
     if t['h'] > 120:
         continue
@@ -84,33 +91,20 @@ for t in group_lines(load_tsv(os.path.join(wd, 'ocr_v.tsv')), strict=True):
         x0, y0, x1, y1 = b
         return [y0, H - 1 - x1, y1, H - 1 - x0]
     t['box'] = mp(t['box']); t['words'] = [mp(b) for b in t['words']]
-    x0, y0, x1, y1 = t['box']
-    if hmask[y0:y1, x0:x1].mean() > 0.2:
+    if overlap_frac(t['box']) > 0.2:
         continue
     t['rot'] = 90
     texts.append(t)
 print(f'text lines: {len(texts)}  ({time.time()-t0:.0f}s)', flush=True)
 
-# mask text pixels out of the linework (word boxes, slightly padded, only ink-connected small parts)
-tmask = np.zeros((H, W), np.uint8)
-for t in texts:
-    for (x0, y0, x1, y1) in t['words']:
-        p = 2
-        tmask[max(0, y0 - p):y1 + p, max(0, x0 - p):x1 + p] = 1
-# don't erase long lines that pass through text boxes: keep long H/V runs
-hk = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (61, 1)))
-vk = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, 61)))
-longlines = (hk | vk)
-work = ink.copy()
-work[(tmask == 1) & (longlines == 0)] = 0
-# clear device-tag cell interiors (their text is read separately by detect_tags.py)
+# boxes to clear from the linework: OCR'd words (unless a long line runs through), tag cells, symbols
+word_boxes = [[max(0, x0 - 2), max(0, y0 - 2), x1 + 2, y1 + 2] for t in texts for (x0, y0, x1, y1) in t['words']]
+clear_boxes = []
 tp = os.path.join(wd, 'tags.json')
 if os.path.exists(tp):
-    for t in json.load(open(tp)):
-        x0, y0, x1, y1 = t['box']
-        work[y0:y1, x0:x1] = 0
-    # drop OCR text lines that sit inside tag cells (garbled duplicates)
     tb = [t['box'] for t in json.load(open(tp))]
+    clear_boxes += tb
+    # drop OCR text lines that sit inside tag cells (garbled duplicates)
     def inside(b):
         cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
         return any(x0 - 4 <= cx <= x1 + 4 and y0 - 4 <= cy <= y1 + 4 for x0, y0, x1, y1 in tb)
@@ -119,23 +113,7 @@ sp = os.path.join(wd, 'symbols.json')
 if os.path.exists(sp):
     for h in json.load(open(sp)):
         x0, y0 = int(h['x'] - h['w'] / 2) + 2, int(h['y'] - h['h'] / 2) + 2
-        work[y0:y0 + h['h'] - 4, x0:x0 + h['w'] - 4] = 0
-
-# remove specks
-n, lab, stats, _ = cv2.connectedComponentsWithStats(work, connectivity=8)
-small = stats[:, cv2.CC_STAT_AREA] < 6
-small[0] = False
-work[small[lab]] = 0
-print(f'masked text, removed {small.sum()} specks ({time.time()-t0:.0f}s)', flush=True)
-
-# ---------------- stroke width ----------------
-dist = cv2.distanceTransform(work, cv2.DIST_L2, 3)
-
-# ---------------- skeleton -> paths ----------------
-sk = skeletonize(work.astype(bool))
-print(f'skeleton px: {sk.sum()} ({time.time()-t0:.0f}s)', flush=True)
-S = Skeleton(sk)
-print(f'paths: {S.n_paths} ({time.time()-t0:.0f}s)', flush=True)
+        clear_boxes.append([x0, y0, x0 + h['w'] - 4, y0 + h['h'] - 4])
 
 lines, polys, circles = [], [], []
 ANG = np.deg2rad(1.0)
@@ -150,28 +128,70 @@ def snap(p, q):
         x = (x0 + x1) / 2; return (x, y0), (x, y1)
     return p, q
 
-for i in range(S.n_paths):
-    rc = S.path_coordinates(i)  # (row, col)
-    if len(rc) < 2:
-        continue
-    xy = rc[:, ::-1].astype(np.float32)
-    seglen = float(np.sum(np.linalg.norm(np.diff(xy, axis=0), axis=1)))
-    if seglen < 4:
-        continue
-    w = float(2 * np.median(dist[rc[:, 0], rc[:, 1]]))
-    closed = np.linalg.norm(xy[0] - xy[-1]) < 2.0 and len(xy) > 12
-    if closed:
-        c = xy.mean(axis=0); r = np.linalg.norm(xy - c, axis=1)
-        if r.mean() > 4 and r.std() / r.mean() < 0.06:
-            circles.append(dict(c=[float(c[0]), float(c[1])], r=float(r.mean()), w=w))
-            continue
-    approx = cv2.approxPolyDP(xy.reshape(-1, 1, 2), 1.2, closed).reshape(-1, 2)
-    if len(approx) == 2:
-        p, q = snap(tuple(map(float, approx[0])), tuple(map(float, approx[1])))
-        lines.append(dict(p=p, q=q, w=w, L=seglen))
-    else:
-        polys.append(dict(pts=approx.astype(float).tolist(), w=w, L=seglen, closed=bool(closed)))
+def boxes_in(boxes, X0, Y0, X1, Y1):
+    for b in boxes:
+        if b[2] > X0 and b[0] < X1 and b[3] > Y0 and b[1] < Y1:
+            yield max(0, b[0] - X0), max(0, b[1] - Y0), min(X1, b[2]) - X0, min(Y1, b[3]) - Y0
 
+# ---------------- tiles ----------------
+# Each tile is processed with a margin so morphology, speck removal, distance and skeleton see their
+# surroundings; only the skeleton inside the tile's own core is traced, so neighbouring tiles join up
+# at the seams without duplicates. Memory stays at one tile instead of whole-sheet float arrays.
+T, M = 2048, 80
+HK = cv2.getStructuringElement(cv2.MORPH_RECT, (61, 1)); VK = cv2.getStructuringElement(cv2.MORPH_RECT, (1, 61))
+n_specks = n_paths = 0
+for ty in range(0, H, T):
+    for tx in range(0, W, T):
+        cx0, cy0, cx1, cy1 = tx, ty, min(tx + T, W), min(ty + T, H)          # core
+        X0, Y0, X1, Y1 = max(0, cx0 - M), max(0, cy0 - M), min(W, cx1 + M), min(H, cy1 + M)
+        ink = (img[Y0:Y1, X0:X1] < 128).astype(np.uint8)
+        if not ink.any():
+            continue
+        tmask = np.zeros_like(ink)
+        for (a0, b0, a1, b1) in boxes_in(word_boxes, X0, Y0, X1, Y1):
+            tmask[b0:b1, a0:a1] = 1
+        # don't erase long lines that pass through text boxes: keep long H/V runs
+        longlines = cv2.morphologyEx(ink, cv2.MORPH_OPEN, HK) | cv2.morphologyEx(ink, cv2.MORPH_OPEN, VK)
+        work = ink
+        work[(tmask == 1) & (longlines == 0)] = 0
+        del tmask, longlines
+        for (a0, b0, a1, b1) in boxes_in(clear_boxes, X0, Y0, X1, Y1):
+            work[b0:b1, a0:a1] = 0
+        n, lab, stats, _ = cv2.connectedComponentsWithStats(work, connectivity=8)
+        small = stats[:, cv2.CC_STAT_AREA] < 6; small[0] = False
+        work[small[lab]] = 0; n_specks += int(small.sum()); del lab
+        dist = cv2.distanceTransform(work, cv2.DIST_L2, 3)
+        sk = skeletonize(work.astype(bool))
+        # keep only this tile's core
+        core = np.zeros_like(sk); core[cy0 - Y0:cy1 - Y0, cx0 - X0:cx1 - X0] = True
+        sk &= core
+        if sk.sum() < 2:
+            continue
+        S = Skeleton(sk)
+        n_paths += S.n_paths
+        for i in range(S.n_paths):
+            rc = S.path_coordinates(i)  # (row, col) in tile coords
+            if len(rc) < 2:
+                continue
+            xy = rc[:, ::-1].astype(np.float32) + np.array([X0, Y0], np.float32)
+            seglen = float(np.sum(np.linalg.norm(np.diff(xy, axis=0), axis=1)))
+            if seglen < 4:
+                continue
+            w = float(2 * np.median(dist[rc[:, 0], rc[:, 1]]))
+            closed = np.linalg.norm(xy[0] - xy[-1]) < 2.0 and len(xy) > 12
+            if closed:
+                c = xy.mean(axis=0); r = np.linalg.norm(xy - c, axis=1)
+                if r.mean() > 4 and r.std() / r.mean() < 0.06:
+                    circles.append(dict(c=[float(c[0]), float(c[1])], r=float(r.mean()), w=w))
+                    continue
+            approx = cv2.approxPolyDP(xy.reshape(-1, 1, 2), 1.2, closed).reshape(-1, 2)
+            if len(approx) == 2:
+                p, q = snap(tuple(map(float, approx[0])), tuple(map(float, approx[1])))
+                lines.append(dict(p=p, q=q, w=w, L=seglen))
+            else:
+                polys.append(dict(pts=approx.astype(float).tolist(), w=w, L=seglen, closed=bool(closed)))
+        del S, sk, dist, work, ink, core
+print(f'masked text, removed {n_specks} specks; {n_paths} skeleton paths ({time.time()-t0:.0f}s)', flush=True)
 print(f'lines {len(lines)} polys {len(polys)} circles {len(circles)} ({time.time()-t0:.0f}s)', flush=True)
 json.dump(dict(W=W, H=H, texts=texts, lines=lines, polys=polys, circles=circles),
           open(os.path.join(wd, 'vectors.json'), 'w'))

@@ -8,7 +8,9 @@ import numpy as np, cv2
 
 wd, cfgp = sys.argv[1], sys.argv[2]
 cfg = json.load(open(cfgp))
-img = cv2.imread(os.path.join(wd, 'upright.png'), cv2.IMREAD_GRAYSCALE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pageimg import load as load_page
+img = load_page(os.path.join(wd, 'upright.png'))
 ink8 = (img < 128).astype(np.uint8)
 ink = ink8  # full-res mask (uint8) for density/label checks
 # match at half resolution: ~4x less memory and time; symbols are 50-90 px so stay well-defined

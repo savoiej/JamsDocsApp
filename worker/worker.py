@@ -113,9 +113,11 @@ def run_converter(job, pdf, out, jobfile):
 def plan_image(out, work, pdf, page):
     """A plan picture for SITREP's floor plan: the scan (or the rendered vector page), at most 4800 px wide."""
     import cv2
+    sys.path.insert(0, os.path.join(HERE, 'converter'))
+    from pageimg import load as load_page
     src = os.path.join(work, 'upright.png')
     if os.path.exists(src):
-        im = cv2.imread(src, cv2.IMREAD_GRAYSCALE)
+        im = load_page(src)          # memory-mapped; only what the resize reads is loaded
     else:
         import pymupdf
         pg = pymupdf.open(pdf)[page]
@@ -183,7 +185,9 @@ def process(job):
         tp = os.path.join(work, 'tags.json')
         if os.path.exists(tp):
             import cv2
-            up = cv2.imread(os.path.join(work, 'upright.png'), cv2.IMREAD_GRAYSCALE)
+            sys.path.insert(0, os.path.join(HERE, 'converter'))
+            from pageimg import load as load_page
+            up = load_page(os.path.join(work, 'upright.png'))
             for t in json.load(open(tp)):
                 x0, y0, x1, y1 = t['box']
                 item = dict(tag=t['text'] if t['status'] != 'unread' else '', status=t['status'], conf=t.get('conf'),

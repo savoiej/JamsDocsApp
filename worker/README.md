@@ -16,12 +16,13 @@ SITREP polls /api/convert/<id> and shows the results.
 ## What it needs
 - `SUPABASE_URL`: the project URL (the same one as `NEXT_PUBLIC_SUPABASE_URL`).
 - `SUPABASE_SERVICE_ROLE_KEY`: from Supabase → Project Settings → API keys. It bypasses row-level security, so it goes **only** into the worker's host as a secret, never into the web app or the repo.
-- Optional: `ANTHROPIC_API_KEY` (a second read of unclear tags by Claude), `WORKER_NAME`, `POLL_SECONDS` (default 5).
-- About 2 GB of RAM. Two CPU cores is fine; more cores make OCR faster.
+- Optional: `ANTHROPIC_API_KEY` (a second read of unclear tags by Claude), `WORKER_NAME`, `POLL_SECONDS` (default 5), `CONVERTER_JOBS` (OCR processes run at once, default 2).
+- Memory: **1 GB is enough** with `CONVERTER_JOBS=1`. Measured peaks: about 735 MB on the E-134 telecom sheet with tag reading, and 650 MB on the denser E-142 power sheet. `CONVERTER_JOBS=2` reads text faster and needs about 150 MB more.
+  The converter works in tiles and shares the page between steps as a memory-mapped array, so memory doesn't grow with sheet size the way a whole-page pass would. Before this change the same run needed about 4 GB.
 - The migration `supabase/migrations/20261129000000_drawing_conversions.sql` applied to the project.
 
 ## Deploy (any host that runs a Docker container)
-**Railway:** New Project → Deploy from GitHub repo → set Root Directory to `worker` (it finds the Dockerfile) → add the variables above → deploy. Pick a plan with at least 2 GB of RAM.
+**Railway:** New Project → Deploy from GitHub repo → set Root Directory to `worker` (it finds the Dockerfile) → add the variables above → deploy. The trial's 1 GB works with `CONVERTER_JOBS=1`.
 
 **Fly.io:**
 ```

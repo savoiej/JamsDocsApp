@@ -17,7 +17,8 @@ if not key:
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tagfmt import TagFormats
 job = json.load(open(a.job)); FMT = TagFormats(job['tag_formats'])
-img = cv2.imread(os.path.join(a.wd, 'upright.png'), cv2.IMREAD_GRAYSCALE)
+from pageimg import load as load_page
+img = load_page(os.path.join(a.wd, 'upright.png'))
 tags = json.load(open(os.path.join(a.wd, 'tags.json')))
 
 def ask(crop_png, cands):

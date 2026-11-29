@@ -12,9 +12,11 @@ import cv2
 ap = argparse.ArgumentParser()
 ap.add_argument('img'); ap.add_argument('out')
 ap.add_argument('--tile', type=int, default=2400); ap.add_argument('--overlap', type=int, default=200)
-ap.add_argument('--jobs', type=int, default=os.cpu_count() or 2)
+ap.add_argument("--jobs", type=int, default=int(os.environ.get("CONVERTER_JOBS", "2")))
 a = ap.parse_args()
-im = cv2.imread(a.img, cv2.IMREAD_GRAYSCALE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pageimg import load as load_page
+im = load_page(a.img)
 H, W = im.shape
 T, O = a.tile, a.overlap
 xs = list(range(0, max(W - O, 1), T - O)); ys = list(range(0, max(H - O, 1), T - O))

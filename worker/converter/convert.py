@@ -74,13 +74,14 @@ if kind == 'vector':
 
 # ---------------- 2. raster: render page upright at 300 dpi ----------------
 wd = os.path.join(a.out, '_work'); os.makedirs(wd, exist_ok=True)
-pix = page.get_pixmap(dpi=300, colorspace=pymupdf.csGRAY, alpha=False)
-up = os.path.join(wd, 'upright.png'); pix.save(up)
 import cv2
-im = cv2.imread(up, cv2.IMREAD_GRAYSCALE)
-cv2.imwrite(os.path.join(wd, 'rot_cw.png'), cv2.rotate(im, cv2.ROTATE_90_CLOCKWISE))
+import numpy as np
+sys.path.insert(0, HERE)
+from pageimg import load as load_page
+doc.close()
+up = os.path.join(wd, 'upright.png')
+step('render', PY + [os.path.join(HERE, 'render_page.py'), a.pdf, str(a.page), wd])
 PX_IN = 1 / 300   # paper inches per pixel
-print(f'[{time.time()-T0:5.0f}s] rendered {im.shape[1]}x{im.shape[0]} px', flush=True)
 
 # ---------------- 3. OCR (horizontal + vertical text, in parallel) ----------------
 t = time.time()
@@ -132,7 +133,7 @@ print(f'[{time.time()-T0:5.0f}s] scale: 1 paper in = {R:g} real in ({src})', flu
 shutil.copy(up, os.path.join(a.out, name + '_scan.png'))
 step('write_dxf', PY + [os.path.join(HERE, 'write_dxf.py'), wd, os.path.join(a.out, name + '.dxf'), str(S), name + '_scan.png'])
 
-import numpy as np
+im = load_page(up)
 tiles = []
 items = []
 if os.path.exists(os.path.join(wd, 'tags.json')):
