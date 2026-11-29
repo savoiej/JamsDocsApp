@@ -6004,7 +6004,7 @@ function ibM365Card(){
       <label class="field" for="ibSh-${a.id}">Shared mailboxes it can read (optional)<input class="inp" id="ibSh-${a.id}" data-acct="${a.id}" placeholder="support@yourcompany.com, info@…" value="${esc((a.shared||[]).join(', '))}"></label>
       <div class="actions"><button class="btn sm" data-act="m365Shared" data-id="${a.id}">Save shared mailboxes</button><button class="btn sm" data-act="m365Remove" data-id="${a.id}">Disconnect</button></div></div>`).join('')}
     <label class="chk" style="font-size:13px"><input type="checkbox" id="ibAllMail" ${SETTINGS.ibAllMail?'checked':''}> Bring in all email, not only from clients</label>
-    <div class="actions"><a class="btn sm primary" href="/api/inbox/m365/connect">${M365.accounts.length?'+ Connect another mailbox':'Connect a mailbox'}</a>${M365.accounts.length?'<button class="btn sm" data-act="ibSyncNow">Sync now</button>':''}</div>
+    <div class="actions"><a class="btn sm primary" href="/api/inbox/m365/connect" target="_top">${M365.accounts.length?'+ Connect another mailbox':'Connect a mailbox'}</a>${M365.accounts.length?'<button class="btn sm" data-act="ibSyncNow">Sync now</button>':''}</div>
     <p class="muted" style="margin:0;font-size:12px">Signs in with Microsoft. SITREP reads the inbox and Sent Items and sends your replies; it never deletes or moves mail.</p></div>`}
 function ibWaCard(){const url=location.origin.replace(/^http:/,'https:')+'/api/inbox/wa/webhook';
   if(!WA.configured)return `<div class="ibconn"><div class="t">${ibCh('wa')}<b>WhatsApp Business</b><span class="ibflag wait">Waiting on setup</span></div>
