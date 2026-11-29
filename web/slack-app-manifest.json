@@ -1,0 +1,24 @@
+{
+  "display_information": {
+    "name": "SITREP",
+    "description": "Brings client Slack channels into the SITREP client inbox for Jams Docs and Designs.",
+    "background_color": "#1d2b4f"
+  },
+  "features": {
+    "bot_user": { "display_name": "SITREP", "always_online": true }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": ["channels:history", "groups:history", "channels:read", "groups:read", "chat:write", "users:read", "users:read.email"]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "request_url": "https://app.jamsdocsanddesigns.com/api/inbox/slack/events",
+      "bot_events": ["message.channels", "message.groups"]
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}
