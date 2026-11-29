@@ -28,6 +28,15 @@ function cleanSettings(raw: unknown) {
     const f = s.tag_formats.map((x) => asText(x, 60)).filter(Boolean).slice(0, 12);
     if (f.length) out.tag_formats = f;
   }
+  // clean floor plan: which kinds of marks to remove, and the largest symbol size in feet
+  if (s.clean && typeof s.clean === "object") {
+    const c = s.clean as Record<string, unknown>;
+    const clean: Record<string, unknown> = {};
+    for (const k of ["text", "tags", "symbols", "leaders", "heavy", "border"]) clean[k] = c[k] === true;
+    const ft = Number(c.symbol_max_ft);
+    clean.symbol_max_ft = Number.isFinite(ft) ? Math.min(10, Math.max(0.5, ft)) : 3;
+    if (Object.entries(clean).some(([k, v]) => k !== "symbol_max_ft" && v === true)) out.clean = clean;
+  }
   return out;
 }
 

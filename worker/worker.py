@@ -76,7 +76,8 @@ def upload_asset(path, content_type):
 
 
 # ---------------- one job ----------------
-STEP_TEXT = [('rendered', 'Reading the drawing'), ('OCR done', 'Reading text'), ('tags:', 'Reading device tags'),
+STEP_TEXT = [('clean:', 'Making the clean plan'), ('clean_dxf', 'Writing the clean DXF'),
+             ('clean_vectorize', 'Tracing the clean plan'), ('rendered', 'Reading the drawing'), ('OCR done', 'Reading text'), ('tags:', 'Reading device tags'),
              ('tag_context', 'Checking tags against each other'), ('vision_review', 'Second read of unclear tags'),
              ('vectorize', 'Tracing linework'), ('symbols', 'Finding symbols'), ('scale:', 'Setting the scale'),
              ('vector_pdf', 'Copying CAD linework'), ('write_dxf', 'Writing the DXF')]
@@ -110,12 +111,12 @@ def run_converter(job, pdf, out, jobfile):
         raise RuntimeError('converter failed: ' + ' / '.join(tail[-4:])[:900])
 
 
-def plan_image(out, work, pdf, page):
+def plan_image(out, work, pdf, page, which='upright', name='plan.png'):
     """A plan picture for SITREP's floor plan: the scan (or the rendered vector page), at most 4800 px wide."""
     import cv2
     sys.path.insert(0, os.path.join(HERE, 'converter'))
     from pageimg import load as load_page
-    src = os.path.join(work, 'upright.png')
+    src = os.path.join(work, which + '.png')
     if os.path.exists(src):
         im = load_page(src)          # memory-mapped; only what the resize reads is loaded
     else:
@@ -129,7 +130,7 @@ def plan_image(out, work, pdf, page):
     k = min(1.0, PLAN_MAX_W / full_w)
     if k < 1:
         im = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-    fn = os.path.join(out, 'plan.png')
+    fn = os.path.join(out, name)
     cv2.imwrite(fn, im, [cv2.IMWRITE_PNG_COMPRESSION, 9])
     return fn, full_w, full_h
 
@@ -145,7 +146,7 @@ def process(job):
         jobfile = None
         if settings:
             jobfile = os.path.join(tmp, 'job.json')
-            json.dump({k: v for k, v in settings.items() if k in ('scale', 'tag_formats')}, open(jobfile, 'w'))
+            json.dump({k: v for k, v in settings.items() if k in ('scale', 'tag_formats', 'clean')}, open(jobfile, 'w'))
         out = os.path.join(tmp, 'out')
         run_converter(job, pdf, out, jobfile)
 
@@ -163,9 +164,21 @@ def process(job):
         with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
             for fn in os.listdir(out):
                 full = os.path.join(out, fn)
-                if os.path.isfile(full) and not fn.startswith('_') and fn != 'plan.png':
+                if os.path.isfile(full) and not fn.startswith('_') and fn not in ('plan.png', 'plan_clean.png') \
+                        and not fn.startswith(base + '_clean'):
                     z.write(full, fn.replace(base, stem))
         assets['dxf_zip'] = upload_asset(zpath, 'application/zip')
+        # clean floor plan: its own picture for SITREP and its own DXF bundle
+        if os.path.exists(os.path.join(work, 'clean.png')):
+            cfn, _, _ = plan_image(out, work, pdf, job.get('page') or 0, which='clean', name='plan_clean.png')
+            assets['clean_plan'] = upload_asset(cfn, 'image/png')
+            czip = os.path.join(tmp, f'{stem}_clean_cad.zip')
+            with zipfile.ZipFile(czip, 'w', zipfile.ZIP_DEFLATED) as z:
+                for suf in ('_clean.dxf', '_clean.png'):
+                    f = os.path.join(out, base + suf)
+                    if os.path.exists(f):
+                        z.write(f, stem + suf)
+            assets['clean_dxf_zip'] = upload_asset(czip, 'application/zip')
         for kind, suffix in (('tags_csv', '_device_tags.csv'), ('devices_csv', '_devices.csv')):
             fn = os.path.join(out, base + suffix)
             if os.path.exists(fn):
@@ -209,7 +222,7 @@ def process(job):
                                     u=round(s['x'] / W, 5), v=round(s['y'] / H, 5)))
 
         result = dict(kind=report.get('kind'), sheet=sheet, assets=assets, tags=tags, symbols=symbols,
-                      counts=dict(tags=report.get('tags'), symbols=report.get('symbols')),
+                      counts=dict(tags=report.get('tags'), symbols=report.get('symbols'), clean=report.get('clean')),
                       seconds=report.get('seconds'))
         update(jid, status='done', progress='Done', result=result,
                finished_at=datetime.now(timezone.utc).isoformat())
