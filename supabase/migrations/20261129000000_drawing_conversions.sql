@@ -47,6 +47,8 @@ create policy "Team removes conversions"
   on public.conversions for delete to authenticated
   using ((select private.is_member()));
 
+-- Supabase grants new public tables everything by default; drop that so the column limits below hold.
+revoke all on public.conversions from anon, authenticated;
 grant select, delete on public.conversions to authenticated;
 grant insert (file_name, input_asset, page, settings, project_ref) on public.conversions to authenticated;
 grant update (status) on public.conversions to authenticated;
