@@ -14,11 +14,18 @@ import { getViewer } from "@/lib/supabase/server";
  *   SUPABASE_SERVICE_ROLE_KEY                             server-only database key
  */
 export const M365_SCOPES = "offline_access openid email User.Read Mail.Read Mail.Send Mail.Read.Shared Mail.Send.Shared";
+/* Teams chats (read and send) and the calendar; none needs admin approval. New sign-ins ask for all of it;
+   a mailbox connected before keeps refreshing with only the email scopes until it's reconnected. */
+export const EXTRA_SCOPES = "Chat.Read ChatMessage.Send Calendars.ReadWrite";
+export const ALL_SCOPES = `${M365_SCOPES} ${EXTRA_SCOPES}`;
+const granted = (scopes: string | null | undefined, want: string) => String(scopes || "").toLowerCase().split(/\s+/).includes(want.toLowerCase());
+export const hasTeams = (a: { scopes?: string | null }) => granted(a.scopes, "Chat.Read");
+export const hasCalendar = (a: { scopes?: string | null }) => granted(a.scopes, "Calendars.ReadWrite");
 export const m365Configured = () => !!(process.env.M365_CLIENT_ID && process.env.M365_CLIENT_SECRET && process.env.M365_TENANT_ID && process.env.SUPABASE_SERVICE_ROLE_KEY);
 const tenant = () => process.env.M365_TENANT_ID || "common";
 export const authUrl = (redirect: string, state: string) =>
   `https://login.microsoftonline.com/${encodeURIComponent(tenant())}/oauth2/v2.0/authorize?` +
-  new URLSearchParams({ client_id: process.env.M365_CLIENT_ID!, response_type: "code", redirect_uri: redirect, response_mode: "query", scope: M365_SCOPES, state, prompt: "select_account" });
+  new URLSearchParams({ client_id: process.env.M365_CLIENT_ID!, response_type: "code", redirect_uri: redirect, response_mode: "query", scope: ALL_SCOPES, state, prompt: "select_account" });
 
 /* staff only: signed in, active, not a technician */
 export async function staff() {
@@ -40,19 +47,20 @@ export function unseal(s: string) {
   return Buffer.concat([d.update(data), d.final()]).toString("utf8");
 }
 
-type Tok = { access_token: string; refresh_token?: string; expires_in: number; error?: string; error_description?: string };
-export async function tokenCall(params: Record<string, string>): Promise<Tok> {
+type Tok = { access_token: string; refresh_token?: string; expires_in: number; scope?: string; error?: string; error_description?: string };
+export async function tokenCall(params: Record<string, string>, scope = M365_SCOPES): Promise<Tok> {
   const r = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(tenant())}/oauth2/v2.0/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: process.env.M365_CLIENT_ID!, client_secret: process.env.M365_CLIENT_SECRET!, scope: M365_SCOPES, ...params }),
+    body: new URLSearchParams({ client_id: process.env.M365_CLIENT_ID!, client_secret: process.env.M365_CLIENT_SECRET!, scope, ...params }),
   });
   const j = (await r.json().catch(() => ({}))) as Tok;
   if (!r.ok || !j.access_token) throw new Error(j.error_description?.split("\r\n")[0] || j.error || `Microsoft sign-in answered ${r.status}`);
   return j;
 }
 
-export type Account = { id: string; email: string; name: string | null; shared: string[]; token_enc: string; last_sync: string | null; error: string | null; created_by: string | null };
+export type Account = { id: string; email: string; name: string | null; shared: string[]; token_enc: string; last_sync: string | null; error: string | null; created_by: string | null;
+  scopes: string | null; ms_user: string | null; teams_sync: string | null; teams_error: string | null };
 export async function listAccounts(): Promise<Account[]> {
   const { data, error } = await adminDb().from("inbox_accounts").select("*").eq("provider", "m365").order("created_at");
   if (error) throw new Error(error.message);
@@ -60,7 +68,7 @@ export async function listAccounts(): Promise<Account[]> {
 }
 /* a fresh access token for an account; saves the rotated refresh token */
 export async function accessFor(a: Account) {
-  const t = await tokenCall({ grant_type: "refresh_token", refresh_token: unseal(a.token_enc) });
+  const t = await tokenCall({ grant_type: "refresh_token", refresh_token: unseal(a.token_enc) }, hasTeams(a) || hasCalendar(a) ? ALL_SCOPES : M365_SCOPES);
   if (t.refresh_token) await adminDb().from("inbox_accounts").update({ token_enc: seal(t.refresh_token) }).eq("id", a.id);
   return t.access_token;
 }

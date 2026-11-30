@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/stripe-pay";
-import { accessFor, cleanBody, docId, graph, listAccounts, m365Configured, staff } from "@/lib/inbox-m365";
+import { accessFor, cleanBody, docId, graph, hasTeams, listAccounts, m365Configured, staff } from "@/lib/inbox-m365";
+import { syncTeams } from "@/lib/inbox-teams";
 
 // Reads new mail since the last sync from each connected mailbox (inbox and Sent Items, plus shared
 // mailboxes) and writes one inboxmsg/<id> document per message. The app decides which belong to clients.
@@ -47,6 +48,16 @@ export async function POST() {
         }
       }
       await db.from("inbox_accounts").update({ last_sync: startedAt, error: null }).eq("id", a.id);
+      // Teams chats, when this sign-in allows it; a Teams problem is recorded on its own and never stops email
+      if (hasTeams(a)) {
+        try {
+          const t = await syncTeams(tok, a);
+          n += t.n;
+          await db.from("inbox_accounts").update({ teams_sync: startedAt, teams_error: null, ...(a.ms_user ? {} : { ms_user: t.me }) }).eq("id", a.id);
+        } catch (te) {
+          await db.from("inbox_accounts").update({ teams_error: (te as Error).message.slice(0, 300) }).eq("id", a.id);
+        }
+      }
       results.push({ email: a.email, added: n });
     } catch (e) {
       const msg = (e as Error).message.slice(0, 300);
