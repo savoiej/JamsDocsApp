@@ -99,3 +99,13 @@ button,[role="button"]{-webkit-user-select:none;user-select:none}
 .abt .mono{font-family:ui-monospace,monospace;font-size:13px}
 .abfoot{font-size:13px;margin:0;color:var(--ab-dim)}
 @media (max-width:640px){.abcontact{margin-left:0;width:100%}}
+/* equipment QR page (shares the as-built page brand) */
+.abnarrow{max-width:640px}
+.abform{display:flex;flex-direction:column;gap:12px}
+.abform label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ab-dim)}
+.abform textarea,.abform input:not([type=checkbox]){border:1px solid var(--ab-line);border-radius:10px;padding:10px 12px;font:15px/1.4 "Instrument Sans",system-ui,sans-serif;color:var(--ab-ink);background:#fff}
+.abform textarea:focus,.abform input:focus{outline:2px solid var(--ab-blue);outline-offset:0;border-color:var(--ab-blue)}
+.abform .abchk{flex-direction:row;align-items:center;gap:8px;font-weight:500;color:var(--ab-ink)}
+.abform button{align-self:flex-start}
+.abhp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.abmsg{background:#FDECEA;color:#9B2C1F;border-radius:8px;padding:10px 12px;font-size:14px}
