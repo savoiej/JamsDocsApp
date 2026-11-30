@@ -540,7 +540,7 @@ kbd{font:500 11px var(--f-mono);background:var(--surface);border:1px solid var(-
 .cvbody{padding:24px clamp(16px,4vw,32px);display:flex;flex-direction:column;gap:14px}
 .cvbody h2{font-family:var(--f-display);font-size:28px;margin:0;line-height:1.05}
 .sig{border:1px dashed var(--muted);border-radius:6px;background:var(--sheet);touch-action:none;width:100%;height:140px;display:block}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:60;font-size:13px;max-width:calc(100% - 32px)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:60;font-size:13px;max-width:calc(100% - 32px)}.toast .toastundo{all:unset;cursor:pointer;margin-left:14px;font-weight:700;text-decoration:underline;text-underline-offset:2px}.toast .toastundo:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:3px}.chip.Archived{background:color-mix(in srgb,var(--muted) 16%,transparent);color:var(--muted)}.pmtab td{vertical-align:middle}.pmtab .actions{gap:6px;flex-wrap:nowrap;justify-content:flex-end}.pmtab tr.arch td:not(:last-child){opacity:.7}
 
 @media (max-width:1280px){
   .dgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"cv cv" "side pal"}
@@ -2373,6 +2373,36 @@ function tkSetCol(t,col){t.col=col;if(col!=='blocked')delete t.note;else t.note=
 function nextNo(){const n=Math.max(...PJ.list.map(e=>e.id===PJ.cur?S.prop.no:(e.prop||{}).no).map(x=>parseInt(String(x||'').split('-').pop(),10)||0));return 'P-'+new Date().getFullYear()+'-'+String(n+1).padStart(4,'0')}
 function nextJob(){const n=Math.max(...PJ.list.map(e=>parseInt(String(e.job||'').split('-').pop(),10)||0));return String(new Date().getFullYear()).slice(2)+'-'+(n+1)}
 const STD_TASKS=[['Site survey and measurements','KM',0,1,'Site visit, 9:00 AM'],['Submit equipment order','JS',1,1],['Pre-wire Cat6 and conduit','DL',7,3,'Pre-wire crew, 7:30 AM'],['Rack build and bench test','DL',10,2],['Display mount and install','KM',12,1,'Install day, 8:00 AM'],['DSP tuning and AEC','AP',13,1],['Control programming','AP',13,2],['Client training','JS',16,1,'Training, 2:00 PM'],['As-builts and closeout','JS',17,2]];
+
+/* ---------- manage projects: archive, restore, delete ----------
+   Archived projects stay in the data (and keep their invoices, time and photos) but leave the project
+   switcher, the pipeline and the dashboard. Deleting removes a project for good; one with invoices
+   can only be archived. */
+const pjLabel=e=>{const P=e.id===PJ.cur?S.prop:(e.prop||{});return [P.client,P.project].filter(Boolean).join(' · ')||'Untitled project'};
+const pjInvoices=id=>(S.invoices||[]).filter(i=>i.pj===id&&!i.void);
+/* move off a project before it's archived or deleted: the most recent other active project */
+function pjLeave(id){if(id!==PJ.cur)return true;const to=[...PJ.list].reverse().find(e=>e.id!==id&&!e.archived)||[...PJ.list].reverse().find(e=>e.id!==id);return !!to&&switchProject(to.id)}
+function pjManage(){S.pm={f:(S.pm&&S.pm.f)||'active',q:'',ask:null};renderPjManage()}
+function renderPjManage(){const ov=$('#overlay'),m=S.pm;if(!m)return;const nA=PJ.list.filter(e=>e.archived).length;
+  ov.innerHTML=`<div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="pmH">
+   <div class="dlgtop"><span id="pmH">PROJECTS · ${PJ.list.length-nA} ACTIVE${nA?` · ${nA} ARCHIVED`:''}</span><button class="btn sm" data-act="closeOverlay">Close</button></div>
+   <div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 170px);overflow:auto">
+    <div class="schedbar"><input class="inp grow" id="pmQ" placeholder="Search client, project or job" value="${esc(m.q)}" aria-label="Search projects">
+     <div class="seg" role="group" aria-label="Show">${[['active','Active'],['archived','Archived'],['all','All']].map(([k,l])=>`<button data-act="pmFilter" data-f="${k}" aria-pressed="${m.f===k}">${l}</button>`).join('')}</div></div>
+    <div id="pmList"></div>
+    <p class="muted" style="margin:0;font-size:12px">Archiving hides a project from the project list, pipeline and dashboard; its proposal, invoices, time and photos are kept, and you can restore it any time. Deleting removes it for good. Projects with invoices can only be archived.</p>
+   </div></div>`;
+  ov.hidden=false;$('#pmQ').addEventListener('input',e=>{m.q=e.target.value;renderPjList()});renderPjList()}
+function renderPjList(){const box=$('#pmList'),m=S.pm;if(!box||!m)return;const q=m.q.trim().toLowerCase();
+  const rows=pipelineRows(quote(),true).filter(r=>(m.f==='all'||(m.f==='archived')===!!r.archived)&&(!q||[r.client,r.project,r.job,r.status].join(' ').toLowerCase().includes(q))).reverse();
+  box.innerHTML=`<div class="scroll"><table class="t pmtab"><thead><tr><th>Project</th><th>Job</th><th>Status</th><th class="n">Value</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+   ${rows.map(r=>{const e=pjById(r.id),inv=pjInvoices(r.id).length,ask=m.ask===r.id;
+     return `<tr class="${r.archived?'arch':''}"><td><b>${esc(r.project||'Untitled project')}</b><br><span class="muted" style="font-size:12px">${esc(cliName(r))}${r.archived?` · archived ${esc(r.archived)}`:''}${r.open?' · open now':''}</span></td>
+      <td class="mono" style="font-size:12px">${esc(r.job||'')}</td><td>${r.archived?chip('Archived')+' ':''}${chip(r.status)}</td><td class="n">${money(r.value||0)}</td>
+      <td><span class="actions">${ask?`<span style="font-size:12px">Delete for good?</span><button class="btn sm danger" data-act="pmDel" data-id="${r.id}">Delete</button><button class="btn sm" data-act="pmDelKeep">Keep</button>`
+       :`${r.open?'':`<button class="btn sm" data-act="pmOpen" data-id="${r.id}">Open</button>`}${r.archived?`<button class="btn sm" data-act="pmRestore" data-id="${r.id}">Restore</button>`:`<button class="btn sm" data-act="pmArchive" data-id="${r.id}">Archive</button>`}<button class="btn sm danger" data-act="pmDelAsk" data-id="${r.id}"${inv?` title="${plural(inv,'invoice')} — archive instead"`:''}>Delete</button>`}</span></td></tr>`}).join('')
+    ||`<tr><td colspan="5" class="muted">${m.f==='archived'?'No archived projects.':'No projects match.'}</td></tr>`}</tbody></table></div>`}
+function pmRefresh(){if(S.pm&&!$('#overlay').hidden&&$('#pmList'))renderPjManage();renderProjSwitch();if(['overview','projects','clients'].includes(S.view))go(S.view)}
 /* park the open project, then open another one */
 function switchProject(id){
   if(id===PJ.cur||!pjById(id))return false;
@@ -2717,11 +2747,13 @@ function quote(){
 
 /* ---------- UI helpers ---------- */
 let toastT;
-function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2800)}
+function toast(m){const t=$('#toast');UNDO=null;t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2800)}
+/* a toast with an Undo button; the undo stays available for 8 seconds */
+let UNDO=null;function toastUndo(m,fn){const t=$('#toast');t.innerHTML=`<span>${esc(m)}</span><button type="button" class="toastundo" data-act="toastUndo">Undo</button>`;t.hidden=false;UNDO=fn;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true;UNDO=null},8000)}
 const chip=s=>`<span class="chip ${esc(String(s).replace(/\s+/g,'-'))}">${esc(s)}</span>`;
 function renderProjSwitch(){const b=$('#pjsw');if(!b)return;
-  b.innerHTML=`<label class="navgroup" for="pjSel">Project</label><select class="inp" id="pjSel" aria-label="Open project">${projOptions()}</select><button class="btn sm" data-act="newProject">+ New project</button>`}
-function projOptions(){return PJ.list.map(e=>{const pr=e.id===PJ.cur?S.prop:(e.prop||{});return `<option value="${e.id}" ${e.id===PJ.cur?'selected':''}>${esc([pr.client,pr.project].filter(Boolean).join(' · ')||'Untitled project')}</option>`}).join('')}
+  b.innerHTML=`<label class="navgroup" for="pjSel">Project</label><select class="inp" id="pjSel" aria-label="Open project">${projOptions()}</select><span class="pjswbtns"><button class="btn sm" data-act="newProject">+ New project</button><button class="btn sm" data-act="pjManage" title="Archive or delete projects">Manage</button></span>`}
+function projOptions(){return PJ.list.filter(e=>!e.archived||e.id===PJ.cur).map(e=>{const pr=e.id===PJ.cur?S.prop:(e.prop||{});return `<option value="${e.id}" ${e.id===PJ.cur?'selected':''}>${esc([pr.client,pr.project].filter(Boolean).join(' · ')||'Untitled project')}${e.archived?' (archived)':''}</option>`}).join('')}
 function badges(){renderProjSwitch();{const b=$('#bInbox');if(b&&typeof ibNeeds==='function'){const n=INBOX.convs.filter(ibNeeds).length;b.textContent=n;b.hidden=!n;b.classList.toggle('bad',n>0)}}{const b=$('#bPO');if(b&&typeof poAll==='function'){const n=poAll().filter(p=>{const st=poStatus(p);return st==='Sent'||st==='Partially received'}).length;b.textContent=n;b.hidden=!n}}{const b=$('#bCt');if(b&&typeof ctLive==='function'){const n=(S.contracts||[]).filter(ctLive).length;b.textContent=n;b.hidden=!n}}{const b=$('#bTime');if(b&&typeof tbAll==='function'){const n=tbAll().filter(({t})=>tbStatus(t).k==='unbilled').length;b.textContent=n;b.hidden=!n}}($('#bCl')||{}).textContent=S.clients.length;($('#bDesign')||{}).textContent=S.design.nodes.length;($('#bLib')||{}).textContent=lib.length;($('#bSvc')||{}).textContent=S.tickets.filter(t=>t.col!=='Completed').length;{const b=$('#bReg');if(b)b.textContent=(S.registers||[]).length}{const b=$('#bInv');if(b)b.textContent=(S.inventory||[]).length}cloudMark()}
 /* ---------- Back: a history of where you've been inside the app ---------- */
 function railSet(on){const r=document.documentElement;r.classList.toggle('railmini',!!on);try{localStorage.setItem('sitrep-railmini',on?'1':'0')}catch(e){}
@@ -2771,9 +2803,9 @@ const R={};
 
 /* ================= OVERVIEW ================= */
 /* every real project first (the open one priced live), then the sample pipeline */
-function pipelineRows(q){return [...PJ.list.map(e=>{const open=e.id===PJ.cur,pr=open?S.prop:e.prop||{};
+function pipelineRows(q,all){return [...PJ.list.filter(e=>all||!e.archived||e.id===PJ.cur).map(e=>{const open=e.id===PJ.cur,pr=open?S.prop:e.prop||{};
     let value=open?q.total:0;if(!open&&e.design){const sv=[S.design,uidc];S.design=normDesign(JSON.parse(JSON.stringify(e.design)))||S.design;const pr0=S.prop;S.prop=pr;try{value=quote().total}catch(_){}S.prop=pr0;S.design=sv[0];uidc=sv[1]}
-    return {client:pr.client,project:pr.project,value,status:pr.status||'Draft',updated:pr.log&&pr.log.length?pr.log[pr.log.length-1].t:(e.created||'Today'),live:true,id:e.id,open}}),...S.pipeline]}
+    return {client:pr.client,project:pr.project,value,status:pr.status||'Draft',updated:pr.log&&pr.log.length?pr.log[pr.log.length-1].t:(e.created||'Today'),live:true,id:e.id,open,archived:e.archived||'',job:e.job,created:e.created}}),...(all?[]:S.pipeline)]}
 R.overview=function(){
   const q=quote(),rows=pipelineRows(q);
   const open=rows.filter(r=>['Draft','Sent','Viewed','Change order'].includes(r.status));
@@ -6948,8 +6980,8 @@ R.projects=function(){
   const contract=q.equip+q.labor,projLabor=Math.max(used,budget)*(+SETTINGS.internalRate||52),gm=contract-q.cost-projLabor;
   const pct=Math.min(100,used/budget*100);
   $('#v-projects').innerHTML=`
-  <header class="vh"><div><p class="eyebrow">${(()=>{const cl=S.clients.find(c=>sameName(c.name,S.prop.client));return cl?`<button class="lnk" data-act="pjClient" data-id="${cl.id}" title="Open ${esc(cl.name)}">${esc(cliName(S.prop))}</button>`:esc(cliName(S.prop))})()} · Job ${esc(curPj().job)}${curPj().site?' · '+esc(curPj().site):''} ${(S.prop.services||pjTypeOf(S.prop.ptype||'av').svc).some(k=>k==='proposal'||k==='design')?' · '+chip(S.prop.status==='Signed'?'Signed':'Awaiting signature'):''}</p><h1>${esc(S.prop.project)}</h1></div>
-   <div class="actions"><select class="inp" id="pjSel2" aria-label="Open project" style="width:auto">${projOptions()}</select><button class="btn" data-act="newProject">+ New project</button>
+  <header class="vh"><div><p class="eyebrow">${(()=>{const cl=S.clients.find(c=>sameName(c.name,S.prop.client));return cl?`<button class="lnk" data-act="pjClient" data-id="${cl.id}" title="Open ${esc(cl.name)}">${esc(cliName(S.prop))}</button>`:esc(cliName(S.prop))})()} · Job ${esc(curPj().job)}${curPj().site?' · '+esc(curPj().site):''}${curPj().archived?` · ${chip('Archived')} <button class="lnk" data-act="pmRestore" data-id="${curPj().id}">Restore</button>`:''} ${(S.prop.services||pjTypeOf(S.prop.ptype||'av').svc).some(k=>k==='proposal'||k==='design')?' · '+chip(S.prop.status==='Signed'?'Signed':'Awaiting signature'):''}</p><h1>${esc(S.prop.project)}</h1></div>
+   <div class="actions"><select class="inp" id="pjSel2" aria-label="Open project" style="width:auto">${projOptions()}</select><button class="btn" data-act="newProject">+ New project</button><button class="btn" data-act="pjManage">Manage projects</button>
    ${S.tasks.length||!pjTaskList(S.prop.ptype||'av').length?'':'<button class="btn" data-act="addStdTasks">Add standard tasks</button>'}
    <div class="seg" role="group" aria-label="Task view"><button data-pm="kanban" aria-pressed="${S.projMode==='kanban'}">Board</button><button data-pm="list" aria-pressed="${S.projMode==='list'}">List</button><button data-pm="gantt" aria-pressed="${S.projMode==='gantt'}">Timeline</button><button data-pm="week" aria-pressed="${S.projMode==='week'}">Team week</button></div></div></header>
   ${pjStagesHTML()}
@@ -7099,7 +7131,7 @@ const clientById=id=>S.clients.find(c=>c.id===id);
 const primaryOf=c=>c.contacts.find(x=>x.primary)||c.contacts[0]||null;
 function clog(c,m){c.log.push({t:dayFmt(0)+' '+nowT(),m})}
 /* makes sure a project's client is in the CRM; returns the client */
-function ensureClient(name,why){let c=clientByName(name);if(c){if(c.status==='Lead'||c.status==='Past')c.status='Prospect';if(why)clog(c,why);saveClients();return c}
+function ensureClient(name,why){let c=clientByName(name);if(c){if(c.archived){delete c.archived;clog(c,'Restored from the archive')}if(c.status==='Lead'||c.status==='Past')c.status='Prospect';if(why)clog(c,why);saveClients();return c}
   c={id:'c'+Date.now().toString(36),name:name.trim(),type:'Other',status:'Prospect',address:'',phone:'',email:'',website:'',terms:'Net 30',contacts:[],log:[],created:dayFmt(0)};
   if(why)clog(c,why);S.clients.push(c);saveClients();return c}
 function clientWork(c){
@@ -7111,7 +7143,7 @@ function clientWork(c){
   return {rows,tickets,ags,open,won}}
 R.clients=function(){
   {const cw=S.ui.cpage&&clientById(S.ui.cpage);if(cw){S.ui.csel=cw.id;renderCW(cw);return}S.ui.cpage=null}
-  const all=S.clients,work=all.map(c=>clientWork(c));
+  const all=S.clients.filter(c=>!c.archived),work=all.map(c=>clientWork(c));
   const openTot=work.reduce((s,w)=>s+w.open,0),wonTot=work.reduce((s,w)=>s+w.won,0);
   const inv=S.ui.crmTab==='inv';
   const head=`<header class="vh"><div><p class="eyebrow">${esc(firm())} · CRM</p><h1>${inv?'Invoices':'Clients'}</h1></div>
@@ -7131,7 +7163,7 @@ R.clients=function(){
   <div class="crm one">
    <div class="panel cllist"><div class="ph" style="flex-wrap:wrap"><div class="schedbar" style="flex:1">
      <input class="inp grow" id="clQ" placeholder="Search clients, contacts, email, address" value="${esc(S.ui.cq||'')}" aria-label="Search clients">
-     <select class="inp" id="clF" aria-label="Status"><option value="all">All statuses</option>${CL_STATUS.map(st=>`<option ${S.ui.cst===st?'selected':''}>${st}</option>`).join('')}</select></div></div>
+     <select class="inp" id="clF" aria-label="Status"><option value="all">All statuses</option>${CL_STATUS.map(st=>`<option ${S.ui.cst===st?'selected':''}>${st}</option>`).join('')}<option value="archived" ${S.ui.cst==='archived'?'selected':''}>Archived${S.clients.some(c=>c.archived)?` (${S.clients.filter(c=>c.archived).length})`:''}</option></select></div></div>
     <div class="scroll" id="clList"></div></div>
   </div>`;
   $('#clQ').addEventListener('input',e=>{S.ui.cq=e.target.value;renderClientList()});
@@ -7139,16 +7171,16 @@ R.clients=function(){
   renderClientList();renderClientSide();
 };
 function clientFilter(){const q=(S.ui.cq||'').toLowerCase(),f=S.ui.cst||'all';
-  return S.clients.filter(c=>(f==='all'||c.status===f)&&(!q||[c.name,c.type,c.address,c.phone,c.email,c.website,...c.contacts.map(x=>[x.name,x.title,x.email,x.phone].join(' '))].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name))}
+  return S.clients.filter(c=>(f==='archived'?!!c.archived:!c.archived&&(f==='all'||c.status===f))&&(!q||[c.name,c.type,c.address,c.phone,c.email,c.website,...c.contacts.map(x=>[x.name,x.title,x.email,x.phone].join(' '))].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name))}
 function renderClientList(){const box=$('#clList');if(!box)return;const list=clientFilter();
   if(!S.ui.csel||!clientById(S.ui.csel))S.ui.csel=(list[0]||{}).id||null;
   box.innerHTML=`<table class="t"><thead><tr><th>Client</th><th>Status</th><th>Primary contact</th><th class="n">Projects</th><th class="n">Open</th><th class="n">Owed</th></tr></thead><tbody>
-   ${list.length?list.map(c=>{const w=clientWork(c),pc=primaryOf(c);return `<tr class="click${c.id===S.ui.csel?' on':''}" data-act="selClient" data-id="${c.id}"><td><b>${esc(c.name)}</b><br><span class="muted" style="font-size:12px">${esc(c.type)}${c.address?' · '+esc(clip(c.address.split(',').slice(-1)[0].trim(),18)):''}</span></td><td>${chip(c.status)}</td><td>${pc?`${esc(pc.name)}<br><span class="muted" style="font-size:12px">${esc(pc.phone||pc.email||pc.title||'')}</span>`:'<span class="muted">None yet</span>'}</td><td class="n">${w.rows.length}</td><td class="n">${w.open?money(w.open):'—'}</td><td class="n">${(b=>b?`<span class="${clientInvoices(c).some(i=>invStatus(i)==='Overdue')?'bad':''}">${money(b)}</span>`:'—')(clientBalance(c))}</td></tr>`}).join('')
-    :`<tr><td colspan="6" class="muted">${S.clients.length?'No clients match. Clear the search or the status filter.':'No clients yet. <button class="lnk" data-act="newClient">Add your first one</button>'}</td></tr>`}</tbody></table>`}
+   ${list.length?list.map(c=>{const w=clientWork(c),pc=primaryOf(c);return `<tr class="click${c.id===S.ui.csel?' on':''}" data-act="selClient" data-id="${c.id}"><td><b>${esc(c.name)}</b><br><span class="muted" style="font-size:12px">${esc(c.type)}${c.address?' · '+esc(clip(c.address.split(',').slice(-1)[0].trim(),18)):''}</span></td><td>${chip(c.status)}${c.archived?' '+chip('Archived'):''}</td><td>${pc?`${esc(pc.name)}<br><span class="muted" style="font-size:12px">${esc(pc.phone||pc.email||pc.title||'')}</span>`:'<span class="muted">None yet</span>'}</td><td class="n">${w.rows.length}</td><td class="n">${w.open?money(w.open):'—'}</td><td class="n">${(b=>b?`<span class="${clientInvoices(c).some(i=>invStatus(i)==='Overdue')?'bad':''}">${money(b)}</span>`:'—')(clientBalance(c))}</td></tr>`}).join('')
+    :`<tr><td colspan="6" class="muted">${S.clients.length?(S.ui.cst==='archived'?'No archived clients.':'No clients match. Clear the search or the status filter.'):'No clients yet. <button class="lnk" data-act="newClient">Add your first one</button>'}</td></tr>`}</tbody></table>`}
 function renderClientSide(){const box=$('#clSide');if(!box)return;const c=clientById(S.ui.csel);
   if(!c){box.innerHTML=`<div class="fields"><p class="muted" style="margin:0">Pick a client, or add a new one.</p><button class="btn primary" data-act="newClient">+ New client</button></div>`;return}
   const w=clientWork(c),inp=(k,l,ph,type)=>`<label class="field" for="cf-${k}">${l}<input id="cf-${k}" ${type?`type="${type}"`:''} data-cl="${k}" value="${esc(c[k]||'')}" placeholder="${esc(ph||'')}"></label>`;
-  box.innerHTML=`<div class="ins-h"><p class="catchip">${esc(c.type)} · client since ${esc(c.created)}</p><h3>${esc(c.name)}</h3><p>${chip(c.status)}</p></div>
+  box.innerHTML=`<div class="ins-h"><p class="catchip">${esc(c.type)} · client since ${esc(c.created)}</p><h3>${esc(c.name)}</h3><p>${chip(c.status)}${c.archived?' '+chip('Archived'):''}</p></div>
   <div class="fields">
    <div class="actions"><button class="btn primary" data-act="clientProject" data-id="${c.id}">+ New project</button>${primaryOf(c)&&primaryOf(c).email?`<a class="btn" href="mailto:${esc(primaryOf(c).email)}" target="_blank" rel="noopener">Email ${esc(primaryOf(c).name.split(' ')[0])}</a>`:''}</div>
    <div class="plh">Projects and proposals · ${w.rows.length}</div>
@@ -7173,7 +7205,8 @@ function renderClientSide(){const box=$('#clSide');if(!box)return;const c=client
    <div class="plh">Notes and activity</div>
    <div class="addrow"><input class="inp" id="clNote" placeholder="Log a call, meeting or note"><button class="btn" data-act="clNote">Add</button></div>
    ${c.log.length?`<ul class="log">${c.log.slice().reverse().map(l=>`<li><time>${esc(l.t)}</time><span>${esc(l.m)}</span></li>`).join('')}</ul>`:''}
-   <div class="actions">${S.ui.cdel===c.id?`<button class="btn danger" data-act="clDel" data-id="${c.id}">Delete ${esc(c.name)}</button><button class="btn" data-act="clDelKeep">Keep</button>`:`<button class="btn danger" data-act="clDelAsk" data-id="${c.id}">Delete client</button>`}</div>
+   <div class="actions">${S.ui.cdel===c.id?`<button class="btn danger" data-act="clDel" data-id="${c.id}">Delete ${esc(c.name)}</button><button class="btn" data-act="clDelKeep">Keep</button>`:`${c.archived?`<button class="btn" data-act="clRestore" data-id="${c.id}">Restore client</button>`:`<button class="btn" data-act="clArchive" data-id="${c.id}">Archive client</button>`}<button class="btn danger" data-act="clDelAsk" data-id="${c.id}">Delete client</button>`}</div>
+   <p class="muted" style="margin:0;font-size:12px">Archiving hides ${esc(c.name)} from the client list but keeps its projects, invoices and history. Deleting removes it for good and is only possible when it has no projects or invoices.</p>
   </div>`}
 const emailOk=v=>!v||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 function onClientChange(t){const c=clientById(S.ui.csel);if(!c)return;const k=t.dataset.cl,v=t.value.trim();
@@ -8118,10 +8151,10 @@ const A={
   ctPrimary(el){const c=clientById(S.ui.csel);if(!c)return;c.contacts.forEach(x=>x.primary=x.id===el.dataset.id);saveClients();renderClientList();renderClientSide()},
   ctDel(el){const c=clientById(S.ui.csel);if(!c)return;const x=c.contacts.find(y=>y.id===el.dataset.id);c.contacts=c.contacts.filter(y=>y!==x);if(x&&x.primary&&c.contacts[0])c.contacts[0].primary=true;clog(c,`Contact removed: ${x?x.name:''}`);saveClients();renderClientList();renderClientSide()},
   clNote(){const c=clientById(S.ui.csel),i=$('#clNote');if(!c||!i.value.trim())return;clog(c,i.value.trim());saveClients();if(S.ui.cpage&&S.ui.cwTab!=='details')R.clients();else renderClientSide();const n2=$('#clNote');if(n2)n2.focus();toast('Note added.')},
-  clDelAsk(el){const c=clientById(el.dataset.id);if(!c)return;const n=clientWork(c).rows.filter(r=>r.live).length;
-    if(n){toast(`${c.name} has ${plural(n,'project')}. Set the client to Past instead of deleting it.`);return}S.ui.cdel=c.id;renderClientSide()},
+  clDelAsk(el){const c=clientById(el.dataset.id);if(!c)return;const n=PJ.list.filter(e=>e.clientId===c.id||sameName((e.id===PJ.cur?S.prop:e.prop||{}).client,c.name)).length,ni=clientInvoices(c).length;
+    if(n||ni){toast(`${c.name} has ${[n?plural(n,'project'):'',ni?plural(ni,'invoice'):''].filter(Boolean).join(' and ')}, so it can't be deleted. Archive it instead.`);return}S.ui.cdel=c.id;renderClientSide()},
   clDelKeep(){S.ui.cdel=null;renderClientSide()},
-  clDel(el){const c=clientById(el.dataset.id);if(!c)return;S.clients=S.clients.filter(x=>x!==c);S.ui.cdel=null;S.ui.csel=null;S.ui.cpage=null;saveClients();R.clients();badges();toast(`${c.name} deleted.`)},
+  clDel(el){const c=clientById(el.dataset.id);if(!c)return;const ix=S.clients.indexOf(c);S.clients=S.clients.filter(x=>x!==c);S.ui.cdel=null;S.ui.csel=null;S.ui.cpage=null;saveClients();R.clients();badges();toastUndo(`${c.name} deleted.`,()=>{S.clients.splice(Math.min(ix,S.clients.length),0,c);saveClients();if(S.view==='clients')R.clients();badges();toast(`${c.name} is back.`)})},
   createProject(){const v=id=>($('#'+id).value||'').trim(),client=v('npC'),project=v('npP');
     if(!client){toast('Add the client’s name.');$('#npC').focus();return}
     if(!project){toast('Name the project.');$('#npP').focus();return}
@@ -9927,7 +9960,38 @@ Object.assign(A,{
     toast(r==='saved'?`Exported ${plural(list.length,'invoice')}.`:r==='declined'?'Download cancelled.':'Another download is waiting for you to confirm.')},
   tkSelOne(el){const s=S.ui.tkSel||(S.ui.tkSel={});if(el.checked)s[el.dataset.id]=1;else delete s[el.dataset.id];R.service()},
   tkSelAll(el){const s=S.ui.tkSel||(S.ui.tkSel={});document.querySelectorAll('[data-act="tkSelOne"]').forEach(x=>{if(el.checked)s[x.dataset.id]=1;else delete s[x.dataset.id]});R.service()},
-  tkBulkClear(){S.ui.tkSel={};R.service()},
+  tkBulkClear(){S.ui.tkSel={};S.ui.tkDelAsk=false;R.service()},
+  toastUndo(){const f=UNDO;UNDO=null;$('#toast').hidden=true;if(f)f()},
+  pjManage(){pjManage()},
+  pmFilter(el){S.pm.f=el.dataset.f;S.pm.ask=null;renderPjManage()},
+  pmOpen(el){const e=pjById(el.dataset.id);if(!e)return;if(switchProject(e.id))toast(`Opened ${pjLabel(e)}.`);S.pm=null;closeOverlay();go('projects')},
+  pmArchive(el){const e=pjById(el.dataset.id);if(!e)return;
+    if(!PJ.list.some(x=>x.id!==e.id&&!x.archived)){toast('This is your only active project. Start a new one before archiving it.');return}
+    const wasCur=e.id===PJ.cur;if(!pjLeave(e.id))return;e.archived=isoDay(0);saveProjects();pmRefresh();
+    toastUndo(`Archived ${pjLabel(e)}.${wasCur?` Now open: ${pjLabel(curPj())}.`:''}`,()=>{delete e.archived;saveProjects();pmRefresh();toast(`${pjLabel(e)} is back.`)})},
+  pmRestore(el){const e=pjById(el.dataset.id);if(!e)return;delete e.archived;saveProjects();pmRefresh();toast(`Restored ${pjLabel(e)}.`)},
+  pmDelAsk(el){const e=pjById(el.dataset.id);if(!e)return;const ni=pjInvoices(e.id).length;
+    if(ni){toast(`${pjLabel(e)} has ${plural(ni,'invoice')}, so it can't be deleted. Archive it instead.`);return}
+    if(PJ.list.length<2){toast("You can't delete your only project. Start a new one first.");return}
+    S.pm.ask=e.id;renderPjList()},
+  pmDelKeep(){S.pm.ask=null;renderPjList()},
+  pmDel(el){const e=pjById(el.dataset.id);if(!e||pjInvoices(e.id).length||PJ.list.length<2)return;const name=pjLabel(e);
+    if(!pjLeave(e.id))return;const ix=PJ.list.indexOf(e);PJ.list.splice(ix,1);S.pm.ask=null;saveProjects();pmRefresh();
+    toastUndo(`Deleted ${name}.`,()=>{PJ.list.splice(Math.min(ix,PJ.list.length),0,e);saveProjects();pmRefresh();toast(`${name} is back.`)})},
+  tkArchive(){const t=tkCur();if(!t||t.col!=='Completed')return;t.archived=Date.now();tkLog(t,'Archived');saveService();toast(`${t.id} archived. Find it under Status → Archived.`);S.tk=null;closeOverlay()},
+  tkUnarchive(){const t=tkCur();if(!t)return;delete t.archived;tkLog(t,'Restored from the archive');saveService();renderTicket();toast(`${t.id} restored.`)},
+  tkBulkArchive(){const s=S.ui.tkSel||{},list=S.tickets.filter(t=>s[t.id]),ok=list.filter(t=>t.col==='Completed'&&!t.archived),skip=list.length-ok.length;
+    if(!ok.length){toast('Only resolved tickets can be archived. Resolve them first.');return}
+    const at=Date.now();ok.forEach(t=>{t.archived=at;tkLog(t,'Archived')});saveService();S.ui.tkSel={};S.ui.tkDelAsk=false;R.service();
+    toastUndo(`${plural(ok.length,'ticket')} archived.${skip?` ${skip} still open ${skip===1?'was':'were'} left as is.`:''}`,()=>{ok.forEach(t=>delete t.archived);saveService();R.service()})},
+  tkBulkRestore(){const s=S.ui.tkSel||{},list=S.tickets.filter(t=>s[t.id]&&t.archived);list.forEach(t=>{delete t.archived;tkLog(t,'Restored from the archive')});saveService();S.ui.tkSel={};R.service();toast(`${plural(list.length,'ticket')} restored.`)},
+  tkBulkDelAsk(){S.ui.tkDelAsk=true;R.service()},tkBulkDelKeep(){S.ui.tkDelAsk=false;R.service()},
+  tkBulkDel(){const s=S.ui.tkSel||{},gone=S.tickets.map((t,i)=>[t,i]).filter(([t])=>s[t.id]);if(!gone.length)return;
+    S.tickets=S.tickets.filter(t=>!s[t.id]);saveService();S.ui.tkSel={};S.ui.tkDelAsk=false;badges();R.service();
+    toastUndo(`${plural(gone.length,'ticket')} deleted.`,()=>{gone.forEach(([t,i])=>S.tickets.splice(Math.min(i,S.tickets.length),0,t));saveService();badges();R.service();toast(`${plural(gone.length,'ticket')} restored.`)})},
+  clArchive(el){const c=clientById(el.dataset.id);if(!c)return;c.archived=isoDay(0);clog(c,'Archived');S.ui.cdel=null;saveClients();if(S.ui.cst!=='archived'){S.ui.cpage=null;S.ui.csel=null}R.clients();
+    toastUndo(`${c.name} archived. Find it under Status → Archived.`,()=>{delete c.archived;saveClients();if(S.view==='clients')R.clients()})},
+  clRestore(el){const c=clientById(el.dataset.id);if(!c)return;delete c.archived;clog(c,'Restored from the archive');saveClients();R.clients();toast(`${c.name} restored.`)},
   tkBulkAssign(){const s=S.ui.tkSel||{},who=($('#tkbTech')||{}).value||'';if(!who)return;const list=S.tickets.filter(t=>s[t.id]);
     list.forEach(t=>{if(t.tech===who)return;tkLog(t,`Assigned to ${who}`);t.tech=who;if(t.col==='Open')t.col='Assigned'});saveService();S.ui.tkSel={};R.service();badges();toast(`${plural(list.length,'ticket')} assigned to ${who}.`)},
   tkBulkStatus(){const s=S.ui.tkSel||{},col=($('#tkbCol')||{}).value||'';if(!TCOLS.includes(col)||col==='Completed')return;const list=S.tickets.filter(t=>s[t.id]);let n=0;const need=[];
@@ -10657,7 +10721,7 @@ const openTk=target=>ticketsFor(target).filter(TK_OPEN).length;
 const tkWhere=t=>{const r=devResolve(t.dev);return r?r.label:(t.devLabel||'')};
 
 /* ---------- service desk page ---------- */
-const TK_FILT=[['open','Open tickets'],['all','All tickets'],...TCOLS.map(c=>[c,c])];
+const TK_FILT=[['open','Open tickets'],['all','All tickets'],...TCOLS.map(c=>[c,c]),['archived','Archived']];
 R.service=function(){{const n=ctPmSweep();if(n)setTimeout(()=>toast(`${plural(n,'maintenance ticket')} opened from service contracts.`),50)}
   const tab=S.ui.svTab||'queue',all=S.tickets,open=all.filter(TK_OPEN),today=isoDay(0),wk=Date.now()-7*864e5,mo=Date.now()-30*864e5;
   const done30=all.filter(t=>t.col==='Completed'&&t.closed&&t.closed>=mo&&t.opened),avg=done30.length?done30.reduce((s,t)=>s+(t.closed-t.opened),0)/done30.length:0;
@@ -10681,7 +10745,7 @@ R.service=function(){{const n=ctPmSweep();if(n)setTimeout(()=>toast(`${plural(n,
   [['tkF','tf'],['tkP','tp'],['tkA','ta']].forEach(([id,k])=>{const el=$('#'+id);if(el)el.addEventListener('change',e=>{S.ui[k]=e.target.value;renderTkBody()})});
   renderTkBody()};
 function tkFilter(withStatus){const q=(S.ui.tq||'').trim().toLowerCase(),f=S.ui.tf||'open',p=S.ui.tp||'',a=S.ui.ta||'';
-  return S.tickets.filter(t=>(!withStatus||f==='all'||(f==='open'?TK_OPEN(t):t.col===f))&&(!p||t.pri===p)&&(!a||(a==='-'?!t.tech:t.tech===a))&&
+  return S.tickets.filter(t=>(withStatus&&f==='archived'?!!t.archived:!t.archived)&&(!withStatus||f==='all'||f==='archived'||(f==='open'?TK_OPEN(t):t.col===f))&&(!p||t.pri===p)&&(!a||(a==='-'?!t.tech:t.tech===a))&&
     (!q||q.split(/\s+/).every(w=>[t.id,t.issue,t.desc,t.site,tkWhere(t),t.tech,t.cat,t.reporter,t.solution,...Object.values(t.wn||{}),...Object.values(t.res||{}),(()=>{const r=devResolve(t.dev);return r&&r.d?[r.d.serial,r.d.ip,r.d.mac,r.d.asset].join(' '):''})()].join(' ').toLowerCase().includes(w))))}
 function renderTkBody(){const box=$('#tkBody');if(!box)return;const tab=S.ui.svTab||'queue';
   if(tab==='ags'){const C=(S.contracts||[]).slice().sort((a,b)=>String(a.client).localeCompare(String(b.client)));box.innerHTML=`<div class="scroll"><table class="t"><thead><tr><th>Company</th><th>Contract</th><th>Type</th><th>Ends</th><th>Hours this period</th><th>Status</th></tr></thead><tbody>${C.map(c=>{const u=ctUsage(c);return `<tr class="click" data-act="ctOpen" data-id="${c.id}" data-go="contracts"><td><b>${esc(c.client)}</b></td><td>${esc(c.title||c.no)}</td><td>${esc(CT_TYPE(c.type)[1])}</td><td class="tab">${c.end?fmtD(c.end):'—'}</td><td>${c.type==='fixed'?'—':ctBar(u.used,u.incl)}</td><td>${chip(ctStatus(c))}</td></tr>`}).join('')||'<tr><td colspan="6" class="muted">No service contracts yet.</td></tr>'}</tbody></table></div><div class="pb"><button class="btn" data-go="contracts">Open Service contracts →</button></div>`;return}
@@ -10697,10 +10761,10 @@ function renderTkBody(){const box=$('#tkBody');if(!box)return;const tab=S.ui.svT
   const bulk=tpick.length?`<div class="bulkbar" role="region" aria-label="Selected tickets"><b>${plural(tpick.length,'ticket')} selected</b>
     <label class="field inl" for="tkbTech">Assign to<select class="inp" id="tkbTech" style="width:auto">${techs.map(n=>`<option>${esc(n)}</option>`).join('')}</select></label><button class="btn sm" data-act="tkBulkAssign">Assign</button>
     <label class="field inl" for="tkbCol">Status<select class="inp" id="tkbCol" style="width:auto">${TCOLS.filter(c=>c!=='Completed').map(c=>`<option>${esc(c)}</option>`).join('')}</select></label><button class="btn sm" data-act="tkBulkStatus">Set status</button>
-    <button class="lnk" data-act="tkBulkClear">Clear</button></div>`:'';
+    ${(S.ui.tf==='archived')?'<button class="btn sm" data-act="tkBulkRestore">Restore</button>':'<button class="btn sm" data-act="tkBulkArchive" title="Resolved tickets only">Archive</button>'}${S.ui.tkDelAsk?`<span style="font-size:13px">Delete ${plural(tpick.length,'ticket')} for good?</span><button class="btn sm danger" data-act="tkBulkDel">Delete</button><button class="btn sm" data-act="tkBulkDelKeep">Keep</button>`:'<button class="btn sm danger" data-act="tkBulkDelAsk">Delete</button>'}<button class="lnk" data-act="tkBulkClear">Clear</button></div>`:'';
   box.innerHTML=list.length?`${bulk}<div class="scroll"><table class="t"><thead><tr><th class="ck"><input type="checkbox" data-act="tkSelAll" aria-label="Select all tickets shown"${tAll?' checked':''}></th><th>Ticket</th><th>Issue</th><th>Register or device</th><th>Priority</th><th>Status</th><th>Assigned</th><th>Opened</th><th>Due</th></tr></thead><tbody>
    ${list.map(t=>`<tr class="click${tsel[t.id]?' picked':''}" data-act="tkOpen" data-id="${t.id}"><td class="ck"><input type="checkbox" data-act="tkSelOne" data-id="${t.id}" aria-label="Select ${esc(t.id)}"${tsel[t.id]?' checked':''}></td><td class="m">${esc(t.id)}</td><td><b>${esc(t.issue)}</b>${t.cat?`<br><span class="muted" style="font-size:12px">${esc(t.cat)}</span>`:''}${t.col==='Completed'&&t.solution?`<br><span class="muted" style="font-size:12px">✓ ${esc(clip(t.solution.replace(/\s+/g,' '),70))}</span>`:''}</td>
-     <td>${esc(tkWhere(t))||'<span class="muted">—</span>'}${t.site&&t.site!==tkWhere(t)?`<br><span class="muted" style="font-size:12px">${esc(t.site)}</span>`:''}</td><td>${chip(t.pri||'Medium')}</td><td>${chip(t.col)}</td><td>${esc(t.tech||'')||'<span class="muted">Unassigned</span>'}</td>
+     <td>${esc(tkWhere(t))||'<span class="muted">—</span>'}${t.site&&t.site!==tkWhere(t)?`<br><span class="muted" style="font-size:12px">${esc(t.site)}</span>`:''}</td><td>${chip(t.pri||'Medium')}</td><td>${chip(t.col)}${t.archived?' '+chip('Archived'):''}</td><td>${esc(t.tech||'')||'<span class="muted">Unassigned</span>'}</td>
      <td class="muted" style="white-space:nowrap">${esc(fmtAgo(t.opened))||'—'}</td><td style="white-space:nowrap" class="${t.due&&t.due<today&&TK_OPEN(t)?'bad':'muted'}">${t.due?esc(fmtD(t.due)):t.when?esc(t.when):'—'}</td></tr>`).join('')}</tbody></table></div>`
    :`<div class="pb"><p class="muted" style="margin:0">${S.tickets.length?'No tickets match. Change the status filter or clear the search.':'No tickets yet. Create one for a register, a device or any inventory item.'}</p>${S.tickets.length?'':'<div class="actions" style="margin-top:10px"><button class="btn primary" data-act="tkNew">+ New ticket</button></div>'}</div>`}
 
@@ -10755,7 +10819,7 @@ function renderTicket(){const ov=$('#overlay'),st=S.tk,t=tkCur();if(!t){closeOve
    </div>
    <div class="dlgfoot">${isNew?`<button class="btn" data-act="tkClose">Cancel</button><span style="flex:1"></span><button class="btn primary" data-act="tkCreate">Create ticket</button>`
      :`${st.ask==='del'?`<button class="btn danger" data-act="tkDel">Delete ${esc(t.id)}</button><button class="btn" data-act="tkDelKeep">Keep</button>`:'<button class="btn danger" data-act="tkDelAsk">Delete</button>'}<span style="flex:1"></span>
-      ${t.col==='Completed'?'<button class="btn" data-act="tkReopen">Reopen</button>':st.noteBusy?'<button class="btn primary" disabled>Writing close-out notes…</button>':'<button class="btn primary" data-act="tkResolve">Resolve with this solution</button>'}<button class="btn${t.col==='Completed'?' primary':''}" data-act="tkClose">Done</button>`}</div></div>`;
+      ${t.col==='Completed'?(t.archived?'<button class="btn" data-act="tkUnarchive">Restore from archive</button>':'<button class="btn" data-act="tkArchive">Archive</button>'):''}${t.col==='Completed'?'<button class="btn" data-act="tkReopen">Reopen</button>':st.noteBusy?'<button class="btn primary" disabled>Writing close-out notes…</button>':'<button class="btn primary" data-act="tkResolve">Resolve with this solution</button>'}<button class="btn${t.col==='Completed'?' primary':''}" data-act="tkClose">Done</button>`}</div></div>`;
   ov.hidden=false;const b=ov.querySelector('.tkbody');if(b)b.scrollTop=sc;bindDevPick()}
 /* the register / device search box */
 function bindDevPick(){const q=$('#tkDevQ'),L=$('#tkDevL');if(!q||!L)return;let hi=0,items=[];
@@ -10845,9 +10909,9 @@ Object.assign(A,{
   tkNotesCopy(el){const t=tkCur();if(!t)return;const g=el.dataset.g,txt=tkNotesText(t,g),title=TK_NOTES.find(x=>x[0]===g)[1];
     const fb=()=>{const ta=document.querySelector(`[data-tkn="${g}.${TK_NOTES.find(x=>x[0]===g)[2][0][0]}"]`);toast(`Couldn’t reach the clipboard. Select the ${title.toLowerCase()} text and copy it with your keyboard.`);if(ta)ta.focus()};
     try{navigator.clipboard.writeText(txt).then(()=>toast(`${title} copied, ready to paste.`),fb)}catch(e){fb()}},
-  tkReopen(){const t=tkCur();if(!t)return;t.col=t.tech?'Assigned':'Open';t.closed=null;tkLog(t,`Reopened → ${t.col}`);saveService();badges();renderTicket()},
+  tkReopen(){const t=tkCur();if(!t)return;t.col=t.tech?'Assigned':'Open';t.closed=null;delete t.archived;tkLog(t,`Reopened → ${t.col}`);saveService();badges();renderTicket()},
   tkDelAsk(){S.tk.ask='del';renderTicket()},tkDelKeep(){S.tk.ask=null;renderTicket()},
-  tkDel(){const t=tkCur();if(!t)return;const b=S.tk.back;S.tickets=S.tickets.filter(x=>x!==t);saveService();badges();toast(`${t.id} deleted.`);if(tkReturn(b))return;S.tk=null;closeOverlay();if(S.view==='service')R.service()},
+  tkDel(){const t=tkCur();if(!t)return;const b=S.tk.back,ix=S.tickets.indexOf(t);S.tickets=S.tickets.filter(x=>x!==t);saveService();badges();toastUndo(`${t.id} deleted.`,()=>{S.tickets.splice(Math.min(ix,S.tickets.length),0,t);saveService();badges();if(S.view==='service')R.service();toast(`${t.id} is back.`)});if(tkReturn(b))return;S.tk=null;closeOverlay();if(S.view==='service')R.service()},
   tkMic(){dictate()},
   async tkTidy(el){const t=tkCur(),ta=$('#tkSol');if(!t||!ta||!SAMPLE)return;const src=ta.value.trim();if(!src)return;stopDictation();el.disabled=true;el.textContent='Tidying…';
     try{const r=devResolve(t.dev),out=await SAMPLE(`Rewrite a technician's notes into a clear service-desk solution record. Keep every fact (part names, settings, versions, numbers) and add none. Fix dictation errors and punctuation. Write a short line saying what was wrong, then "- " bullets for what was done, and a final line on how it was confirmed fixed if the notes say so. Plain text only, no headings, no markdown other than "- " bullets.
@@ -11015,7 +11079,7 @@ function renderCW(c){
   const head=`<nav class="cwcrumb" aria-label="Breadcrumb"><button class="lnk" data-act="cwBack">← All clients</button></nav>
    <header class="cwhead">
     <span class="cwav" aria-hidden="true">${esc(ini)}</span>
-    <div class="cwid"><div class="cwtitle"><h1>${esc(c.name)}</h1>${chip(c.status)}</div>
+    <div class="cwid"><div class="cwtitle"><h1>${esc(c.name)}</h1>${chip(c.status)}${c.archived?` ${chip('Archived')} <button class="lnk" data-act="clRestore" data-id="${c.id}">Restore</button>`:''}</div>
      <p class="cwmeta">${esc(c.type)} client · since ${esc(c.created)}${list.length?` · ${plural(list.length,'project')}`:''}</p>
      <p class="cwcontact">${contact.length?contact.join('<i aria-hidden="true">·</i>'):`<span class="muted">No contact on file.</span> <button class="lnk" data-act="cwTab" data-t="details">Add a contact</button>`}</p></div>
     <div class="actions cwact">${pc&&pc.email?`<a class="btn" href="mailto:${esc(pc.email)}" target="_blank" rel="noopener">Email ${esc(pc.name.split(' ')[0])}</a>`:''}<button class="btn" data-act="newInvoice" data-client="${c.id}">+ Invoice</button><button class="btn primary" data-act="clientProject" data-id="${c.id}">+ New project</button></div>
@@ -11044,7 +11108,7 @@ function renderCW(c){
       <div class="addrow" style="padding:0 14px 14px"><input class="inp" id="clNote" placeholder="Log a call, meeting or note"><button class="btn" data-act="clNote">Add</button></div></div></div>
      ${list.length?`<div class="panel"><div class="ph"><h2>Projects</h2><button class="btn ghost" data-act="cwTab" data-t="projects">All projects →</button></div>${cwProjectTable(list)}</div>`:''}`}
   else if(tab==='projects')body=list.length?`<div class="cwcards">${list.map(P=>{const pct=P.tasks.length?Math.round(P.done/P.tasks.length*100):0;
-      return `<div class="panel cwcard"><div class="ph"><div><p class="eyebrow">${esc(P.prop.no||'')} · job ${esc(P.e.job||'')}${P.open?' · open now':''}</p><h2>${esc(P.prop.project||'Project')}</h2></div>${chip(P.prop.status||'Draft')}</div>
+      return `<div class="panel cwcard"><div class="ph"><div><p class="eyebrow">${esc(P.prop.no||'')} · job ${esc(P.e.job||'')}${P.open?' · open now':''}</p><h2>${esc(P.prop.project||'Project')}</h2></div><span class="actions" style="gap:6px">${P.e.archived?chip('Archived'):''}${chip(P.prop.status||'Draft')}</span></div>
        <div class="pb" style="display:flex;flex-direction:column;gap:10px">${P.e.site?`<span class="muted" style="font-size:13px">${esc(P.e.site)}</span>`:''}
         <div class="kv"><span>Proposal</span><b>${P.q?money2(P.q.total):'—'}</b><span>Devices · cables</span><b>${P.design?`${(P.design.nodes||[]).length} · ${(P.design.cables||[]).length}`:'—'}</b><span>Tasks</span><b>${P.done} of ${P.tasks.length} done</b><span>Hours logged</span><b>${P.hours}</b><span>Invoiced</span><b>${money2(invoicedFor(P.e.id))}</b></div>
         ${P.tasks.length?meterBar(P.done,P.tasks.length):''}${P.next?`<p class="note" style="margin:0">Next: ${esc(P.next.title)} · ${esc(P.next.who)} · due ${dayFmt(P.next.start+P.next.dur-1)}</p>`:''}
