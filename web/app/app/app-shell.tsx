@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Profile } from "@/lib/supabase/server";
 import { createBridge } from "@/lib/jams-bridge";
 
@@ -21,6 +21,14 @@ export default function AppShell({ profile, app = "netline" }: { profile: Profil
   const A = APPS[app];
   const [doc, setDoc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  /* the Field app is a screen inside SITREP - Operations: switch to it in place, or open /app#field from the Client App */
+  const openField = (e: React.MouseEvent) => {
+    const w = frame.current?.contentWindow;
+    if (app !== "netline" || !w) return;
+    e.preventDefault();
+    try { w.location.hash = "field"; } catch { window.location.href = "/app#field"; }
+  };
 
   useEffect(() => {
     window.jamsBridge = createBridge(profile, { ns: A.ns });
@@ -52,6 +60,7 @@ export default function AppShell({ profile, app = "netline" }: { profile: Profil
             {k === "netline" ? `Back to ${APPS[k].name}` : `Open ${APPS[k].name}`}
           </a>
         ))}
+        <a href="/app#field" onClick={openField}>Open Field App</a>
         <span className="who">
           {profile.full_name || profile.email}
         </span>
@@ -64,7 +73,7 @@ export default function AppShell({ profile, app = "netline" }: { profile: Profil
       {error ? (
         <div className="loading" role="alert">{error}</div>
       ) : doc ? (
-        <iframe className="appframe" title={A.name} srcDoc={doc} />
+        <iframe ref={frame} className="appframe" title={A.name} srcDoc={doc} />
       ) : (
         <div className="loading">Opening {A.name}…</div>
       )}

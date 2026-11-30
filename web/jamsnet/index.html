@@ -2795,6 +2795,12 @@ function go(v){
    drawings (without prices), the library (without costs), the field app and the service desk;
    money pages are hidden and invoices and contracts never load or save for them (the database
    refuses those records to techs too). */
+/* open a screen from the page address, e.g. /app#field (the SITREP header's Open Field App button); the address is cleared after */
+function hashView(){let h='';try{h=decodeURIComponent((location.hash||(parent!==window?parent.location.hash:'')||'').slice(1))}catch(e){}if(!VIEWS.includes(h)||(S.tech&&TECH_HIDE.includes(h)))return '';
+  try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}
+  try{if(parent!==window&&parent.location.hash==='#'+h)parent.history.replaceState(null,'',parent.location.pathname+parent.location.search)}catch(e){}return h}
+window.addEventListener('hashchange',()=>{const v=hashView();if(v)go(v)});
+window.addEventListener('load',()=>{const v=hashView();if(v)go(v)});
 const TECH_HIDE=['overview','dcenter','inbox','clients','proposal','billing','contracts','purchasing','estimate','assistant','settings','accounting'];
 const canPrice=()=>!S.tech;
 function techMode(){if(S.tech)return;S.tech=true;document.body.classList.add('tech');
@@ -9806,7 +9812,7 @@ async function cloudBoot(){
     const meta={};ms.docs.forEach(d=>{const x=d.data();if(x&&typeof x.json==='string')meta[d.id]=x.json});
     const pjs=ps.docs.map(d=>{const x=d.data();return x&&typeof x.json==='string'?[d.id,x.json]:null}).filter(Boolean);
     if(!pjs.length&&!Object.keys(meta).length){CLOUD.ready=true;await cloudFlush();toast('Your projects, clients and invoices now save to the app, so they follow you to any device.');return}
-    applyCloud(meta,pjs);CLOUD.ready=true;setSync('live','Saved to the app');renderBrand();go(S.view);cloudFlush();stripeSync();stripePmSync();m365Boot();
+    applyCloud(meta,pjs);CLOUD.ready=true;setSync('live','Saved to the app');renderBrand();go(hashView()||S.view);cloudFlush();stripeSync();stripePmSync();m365Boot();
   }catch(e){setSync('err','Couldn’t load saved work · using this browser');DBX=null}
 }
 async function backupAll(){
