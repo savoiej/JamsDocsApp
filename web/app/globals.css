@@ -69,21 +69,33 @@ button,[role="button"]{-webkit-user-select:none;user-select:none}
 .shellbar{min-width:0;overflow-x:auto}
 .shellbar b,.shellbar a,.shellbar button{white-space:nowrap;flex:none}
 @media (max-width:640px){.shellbar{gap:8px;padding-left:10px;padding-right:10px}.shellbar .who{display:none}.shellbar a,.shellbar button{padding:4px 8px;font-size:12px}.shellbar a:first-of-type{margin-left:auto}}
-/* client as-built page */
-.abpage{min-height:100dvh;padding:40px 20px 60px;background:var(--bg,#f4f6fa)}
-.abwrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
-.abfirm{margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#667)}
-.abwrap h1{margin:0;font:700 34px/1.1 var(--f-head,inherit);letter-spacing:-.02em}
-.abmeta{margin:-8px 0 0;color:var(--muted,#667)}
-.abcard{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
-.abcard h2{margin:0;font-size:18px}
-.abcur{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}
-.abcur>div:first-child{display:flex;flex-direction:column;gap:3px}
-.abrev{align-self:flex-start;font:600 12px/1 ui-monospace,monospace;background:#1d2b4f;color:#fff;border-radius:6px;padding:4px 7px;margin-bottom:4px}
+/* client as-built page: Jams Docs and Designs brand (logo blue and green, navy), always light so it reads the same on every device */
+.abpage{--ab-blue:#4373C4;--ab-blue-d:#2B4F8F;--ab-navy:#1F3561;--ab-green:#88E040;--ab-ink:#17171C;--ab-dim:#5B6478;--ab-line:#DCE4F2;--ab-bg:#EEF3FB;
+  color-scheme:light;min-height:100dvh;background:var(--ab-bg);color:var(--ab-ink);font:15px/1.5 "Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:56px}
+.abtop{background:linear-gradient(120deg,var(--ab-navy),var(--ab-blue-d));border-bottom:4px solid var(--ab-green);color:#fff}
+.abtopin{max-width:980px;margin:0 auto;padding:16px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.abmark{display:flex;align-items:center;gap:12px}.abmark img{width:40px;height:40px;border-radius:50%;background:#fff}
+.abmark b{font:700 20px/1.1 "Bricolage Grotesque","Instrument Sans",sans-serif;letter-spacing:-.01em}
+.abcontact{margin-left:auto;font-size:14px;color:#D4E0F5}
+.abwrap{max-width:980px;margin:0 auto;padding:28px 20px 0;display:flex;flex-direction:column;gap:18px}
+.abkick{margin:0;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ab-blue)}
+.abwrap h1{margin:-8px 0 0;font:700 clamp(28px,4vw,38px)/1.1 "Bricolage Grotesque","Instrument Sans",sans-serif;letter-spacing:-.02em;color:var(--ab-ink)}
+.abmeta{margin:-10px 0 0;color:var(--ab-dim)}
+.abdim{color:var(--ab-dim)}
+.abcard{background:#fff;border:1px solid var(--ab-line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(31,53,97,.05)}
+.abcard h2{margin:0;font:700 18px/1.2 "Bricolage Grotesque","Instrument Sans",sans-serif;color:var(--ab-ink)}
+.abcur{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;border-left:5px solid var(--ab-green)}
+.abcur>div:first-child{display:flex;flex-direction:column;gap:3px}.abcur b{font-size:18px}
+.abrev{align-self:flex-start;font:600 12px/1 ui-monospace,monospace;background:var(--ab-blue);color:#fff;border-radius:6px;padding:5px 8px;margin-bottom:4px}
 .abdl{display:flex;flex-wrap:wrap;gap:10px}
+.abpage .btn{background:#fff;color:var(--ab-blue-d);border:1px solid var(--ab-line);border-radius:10px;padding:10px 16px;font-weight:600;text-decoration:none}
+.abpage .btn:hover{border-color:var(--ab-blue)}
+.abpage .btn.primary{background:var(--ab-blue);border-color:var(--ab-blue);color:#fff}.abpage .btn.primary:hover{background:var(--ab-blue-d)}
+.abpage :focus-visible{outline:2px solid var(--ab-green);outline-offset:2px}
 .abscroll{overflow-x:auto}
-.abt{width:100%;border-collapse:collapse;font-size:14px}
-.abt th{text-align:left;font-size:12px;color:var(--muted,#667);font-weight:600;padding:6px 8px;border-bottom:1px solid rgba(0,0,0,.1)}
-.abt td{padding:8px;border-bottom:1px solid rgba(0,0,0,.06);vertical-align:top}
+.abt{width:100%;border-collapse:collapse;font-size:14px;color:var(--ab-ink)}
+.abt th{text-align:left;font-size:12px;color:var(--ab-dim);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--ab-line);white-space:nowrap}
+.abt td{padding:8px;border-bottom:1px solid #EEF2F9;vertical-align:top}.abt tr:last-child td{border-bottom:0}
 .abt .mono{font-family:ui-monospace,monospace;font-size:13px}
-.abfoot{font-size:13px;margin:0}
+.abfoot{font-size:13px;margin:0;color:var(--ab-dim)}
+@media (max-width:640px){.abcontact{margin-left:0;width:100%}}
