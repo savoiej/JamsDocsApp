@@ -10313,7 +10313,7 @@ Return only a JSON object:
 - note: one short line if the photo is unclear or shows several devices, else null.
 Use null for anything you can't read. Never guess a serial or MAC.`,{images:[blob],modelTier:'default',maxTokens:600});
     const mk=String(o&&o.make||'').trim(),md=String(o&&o.model||'').trim(),ser=String(o&&o.serial||'').trim(),mac=String(o&&o.mac||'').trim();
-    if(ser&&!(f.ser||'').trim())f.ser=ser.slice(0,60);if(mac&&/^([0-9A-F]{2}[:-]?){5}[0-9A-F]{2}$/i.test(mac))f.mac=fdMacNorm(mac);
+    if(ser&&!(f.ser||'').trim())f.ser=ser.slice(0,60);{const hx=mac.replace(/[^0-9a-f]/gi,'');if(hx.length===12&&/^[0-9a-f:.\-\s]+$/i.test(mac))f.mac=hx.toUpperCase().match(/../g).join(':')}
     const hit=svMatch(mk,md);
     if(hit){f.pid=hit.id;f.newOn=false;S.ui.svq=''}
     else if(md){f.pid=null;f.newOn=true;f.mk=mk;f.md=md;f.cat=cats.includes(o.category)?o.category:'Other'}
