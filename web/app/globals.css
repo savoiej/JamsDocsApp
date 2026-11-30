@@ -69,3 +69,21 @@ button,[role="button"]{-webkit-user-select:none;user-select:none}
 .shellbar{min-width:0;overflow-x:auto}
 .shellbar b,.shellbar a,.shellbar button{white-space:nowrap;flex:none}
 @media (max-width:640px){.shellbar{gap:8px;padding-left:10px;padding-right:10px}.shellbar .who{display:none}.shellbar a,.shellbar button{padding:4px 8px;font-size:12px}.shellbar a:first-of-type{margin-left:auto}}
+/* client as-built page */
+.abpage{min-height:100dvh;padding:40px 20px 60px;background:var(--bg,#f4f6fa)}
+.abwrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.abfirm{margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#667)}
+.abwrap h1{margin:0;font:700 34px/1.1 var(--f-head,inherit);letter-spacing:-.02em}
+.abmeta{margin:-8px 0 0;color:var(--muted,#667)}
+.abcard{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.abcard h2{margin:0;font-size:18px}
+.abcur{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.abcur>div:first-child{display:flex;flex-direction:column;gap:3px}
+.abrev{align-self:flex-start;font:600 12px/1 ui-monospace,monospace;background:#1d2b4f;color:#fff;border-radius:6px;padding:4px 7px;margin-bottom:4px}
+.abdl{display:flex;flex-wrap:wrap;gap:10px}
+.abscroll{overflow-x:auto}
+.abt{width:100%;border-collapse:collapse;font-size:14px}
+.abt th{text-align:left;font-size:12px;color:var(--muted,#667);font-weight:600;padding:6px 8px;border-bottom:1px solid rgba(0,0,0,.1)}
+.abt td{padding:8px;border-bottom:1px solid rgba(0,0,0,.06);vertical-align:top}
+.abt .mono{font-family:ui-monospace,monospace;font-size:13px}
+.abfoot{font-size:13px;margin:0}
