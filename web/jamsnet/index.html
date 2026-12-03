@@ -233,6 +233,7 @@ main{min-width:0;padding-block:22px 48px;padding-left:max(24px,env(safe-area-ins
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
 .seg button:disabled{opacity:.4;cursor:not-allowed}
+.seg .tb-sel{border:0;border-left:1px solid var(--line);border-radius:0;background:transparent;padding:5px 6px;font:500 12px var(--f-mono);color:var(--muted);cursor:pointer}
 @media (hover:hover) and (pointer:fine){.seg button:not(:disabled):hover{color:var(--fg)}}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .layers{display:flex;flex-wrap:wrap;gap:4px}
@@ -2948,7 +2949,8 @@ function renderToolbar0(){
      <div class="seg ptools" role="group" aria-label="Drawing tools">${MK_TOOLS.map(([k,nm,key,ic])=>`<button data-act="ptool" data-t="${k}" aria-pressed="${tool===k}" title="${nm} (${key})" aria-label="${nm}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">${ic}</svg>${tool===k?`<span>${nm}</span>`:''}</button>`).join('')}</div>
      <span class="tsep"></span>
      <div class="seg" role="group" aria-label="Show on plan"><button data-ptoggle="cov" aria-pressed="${!!S.ui.cov}" title="Speaker, microphone and camera coverage">Coverage</button><button data-ptoggle="runs" aria-pressed="${!!S.ui.runs}" title="Cable paths between placed devices">Cable runs</button><button data-ptoggle="mkOff" aria-pressed="${!S.ui.mkOff}" title="Show or hide your drawings">Markup</button>${mkList().some(m=>m.t==='std')?`<button data-ptoggle="legOff" aria-pressed="${!S.ui.legOff}" title="Show or hide the symbol legend on the sheet">Legend</button>`:''}${PB()&&pl.useBg?`<button data-ptoggle="bgOff" aria-pressed="${!S.ui.bgOff}" title="Show or hide the uploaded plan">Plan image</button>`:''}</div>
-     <div class="seg" role="group" aria-label="Plan tools"><label class="filebtn" title="Upload a floor plan PDF or image">Upload plan<input type="file" id="bgFile2" accept=".opencalque,.dxf,application/pdf,.pdf,image/png,image/jpeg,image/webp" aria-label="Upload a floor plan"></label><button data-act="cvOpen" title="Turn a scanned drawing into CAD and read its device tags">Scan to CAD</button>${pl.useBg?`<button data-act="scaleTool" aria-pressed="${!!S.planTool}">Set scale</button>`:''}<button data-act="autoPlace">Place unplaced</button></div>`;
+     <div class="seg" role="group" aria-label="Plan tools"><label class="filebtn" title="Upload a floor plan PDF or image">Upload plan<input type="file" id="bgFile2" accept=".opencalque,.dxf,application/pdf,.pdf,image/png,image/jpeg,image/webp" aria-label="Upload a floor plan"></label><button data-act="cvOpen" title="Turn a scanned drawing into CAD and read its device tags">Scan to CAD</button>${pl.useBg?`<button data-act="scaleTool" aria-pressed="${!!S.planTool}">Set scale</button>`:''}<button data-act="autoPlace">Place unplaced</button></div>${PB()&&pl.useBg?`
+     <div class="seg" role="group" aria-label="Edit plan"><button data-act="planClean" data-t="select" title="Pick lines, text or symbols on the uploaded plan and delete them">Select &amp; delete</button><button data-act="planClean" data-t="brush" title="Paint out parts of the uploaded plan">Eraser</button><select id="erSize" class="tb-sel" aria-label="Eraser size" title="Eraser size">${ER_SIZES.map(([v,l])=>`<option value="${v}" ${erSize()===v?'selected':''}>${l}</option>`).join('')}</select></div>`:''}`;
     const sg=$('#stage');if(sg)sg.classList.toggle('drawing',tool!=='select');
     return;
   }
@@ -3322,6 +3324,10 @@ async function bgFromCanvas(c,name,opt){opt=opt||{};const pages=opt.pages||1,cle
     for(let i=0;i<6;i++){const d=document.createElement('canvas');d.width=Math.round(c.width*k);d.height=Math.round(c.height*k);const x=d.getContext('2d');if(!clear){x.fillStyle='#fff';x.fillRect(0,0,d.width,d.height)}x.drawImage(c,0,0,d.width,d.height);
       if(clear){src=d.toDataURL('image/webp',q);if(!/^data:image\/webp/.test(src))src=d.toDataURL('image/png')}else src=d.toDataURL('image/jpeg',q);if(src.length<190000)break;k*=.82;q=Math.max(.55,q-.05)}}
   const w=c.width,h=c.height,A=BG_AREA,k=Math.min(A.w/w,A.h/h),box={x:Math.round(A.x+(A.w-w*k)/2),y:Math.round(A.y+(A.h-h*k)/2)};
+  const kp=opt.keep&&opt.keep.w&&opt.keep.h&&Math.abs(opt.keep.w/opt.keep.h-w/h)<=.01*(w/h)?opt.keep:null;
+  if(kp){mut(()=>{const pl=ensurePlan(),nb={...kp,src,asset,name:String(kp.name||name||'Floor plan').slice(0,80),edit:opt.edit||kp.edit};if(clear)nb.clear=true;else delete nb.clear;
+      if(!pl.calibrated&&opt.mmW){nb.pxm=kp.w/(opt.mmW/1000);pl.pxm=nb.pxm;pl.calibrated=true}pl.bg=nb;pl.useBg=true});
+    S.ui.bgOff=false;S.sel=null;if(!onPlan())setSheet('plan');else refreshDesign();return}
   const bw=Math.round(w*k),pxm=opt.mmW?bw/(opt.mmW/1000):null;
   mut(()=>{const pl=ensurePlan();pl.bg={src,asset,name:String(name||'Floor plan').slice(0,80),x:box.x,y:box.y,w:bw,base:bw,h:Math.round(h*k),pxm,op:clear?1:pxm?.95:.85,lock:true,...(clear?{clear:true}:{}),...(opt.src?{from:opt.src}:{}),...(opt.edit?{edit:opt.edit}:{})};pl.useBg=true;pl.calibrated=!!pxm;if(pxm)pl.pxm=pxm;pl.hideRoom=false});
   S.ui.bgOff=false;S.ui.ptool='select';S.planTool=pxm?null:{a:null,b:null};S.sel=null;cams.plan.init=false;
@@ -3330,6 +3336,19 @@ async function bgFromCanvas(c,name,opt){opt=opt||{};const pages=opt.pages||1,cle
   toast(pxm?`${name} is on the plan at its true scale.${asset?'':' It’s saved at reduced size here.'}`:`Plan uploaded${pages>1?` (page 1 of ${pages})`:''}${asset?'':'. It’s saved at reduced size here'}. Click two points a known distance apart to set the scale.`);
 }
 let PE_ORIG=null;
+const ER_SIZES=[[6,'Eraser XS'],[12,'Eraser S'],[24,'Eraser M'],[48,'Eraser L'],[96,'Eraser XL']];
+const erSize=()=>{const v=+S.ui.erSize;return ER_SIZES.some(z=>z[0]===v)?v:24};
+/* open the cleanup editor on the plan that's on the sheet: from its saved original (edits replayed) when there is one,
+   otherwise from the plan image itself. The cleaned plan keeps its place and scale on the sheet. */
+async function planCleanOpen(tool){const pl=S.design.plan,bg=pl&&pl.bg,e=bg&&bg.edit;if(!bg){toast('Upload a floor plan first.');return}
+  let file=PE_ORIG&&e&&PE_ORIG.name===e.name?PE_ORIG:null;
+  if(!file&&e&&e.orig){try{const r=await fetch('/_blob/'+e.orig);if(r.ok){const b=await r.blob();file=new File([b],e.name||'plan',{type:b.type})}}catch(x){}}
+  const opt={tool,brush:tool==='brush'?erSize():null,keep:true};
+  if(file){planEdit({file,pdf:e?e.kind==='pdf':/pdf/.test(file.type),page:e&&e.page,edit:e,orig:e&&e.orig,...opt});return}
+  let b=null;try{const r=await fetch(bg.src);if(r.ok)b=await r.blob()}catch(x){}
+  if(!b||!/^image\//.test(b.type||'image/')){toast('Couldn’t load the plan image to edit. Upload the plan again.');return}
+  const nm=String(bg.name||'Floor plan').replace(/[^\w .-]+/g,'').trim()||'Floor plan';
+  planEdit({file:new File([b],nm+'.'+((b.type||'image/png').split('/')[1]||'png'),{type:b.type||'image/png'}),pdf:false,edit:{v:1,kind:'img',clear:!!bg.clear},...opt})}
 /* ================= FLOOR PLAN CLEANUP =================
    An architect's PDF from CAD keeps its lines, shapes and text as separate objects. The editor pulls
    them out (pdf.js operator list + text layer) so each can be selected and removed, by click, by box,
@@ -3441,7 +3460,8 @@ async function planEdit(src){/* src: {file, pdf?:bool, page?, edit?} */
     PE.removed=new Set(peUnranges(e.removed));PE.offStyles=new Set(e.offStyles||[]);PE.offLayers=new Set(e.offLayers||[]);PE.offKinds=new Set(e.offKinds||[]);
     PE.erase=(e.erase||[]).map(r=>r.slice());PE.crop=e.crop?e.crop.slice():null;PE.lines=!!e.lines;PE.bgOff=!!e.bgOff;PE.clear=e.clear!==false;PE.rasW=null;PE.scaleK=e.scale||'';
     PE.blobOff=(e.blobs||[]).map(q=>q.slice());PE.strokes=(e.strokes||[]).map(q=>({...q,p:q.p.map(z=>z.slice())}));PE.lab=null;PE.brush=PE.brush||24;PE.bshape=PE.bshape||'free';PE.smode=PE.smode||'box';PE.bmode=PE.bmode||'remove';PE.gapSel=PE.gapSel||'4';
-    PE.sel=new Set();PE.undo=[];PE.redo=[];PE.tool='select';PE.showRemoved=false;PE.ras=PE.d.ras.toDataURL('image/jpeg',.85);PE.rasWurl=null;
+    PE.sel=new Set();PE.undo=[];PE.redo=[];PE.tool='select';PE.showRemoved=false;
+    if(src.tool==='brush'){PE.tool='brush';PE.bshape='free';PE.bmode='remove';if(src.brush)PE.brush=src.brush}PE.ras=PE.d.ras.toDataURL('image/jpeg',.85);PE.rasWurl=null;
     peRender();pefit()}
   catch(e){console.error(e);closeOverlay();const nm=e&&e.name||'';
     if(nm==='PasswordException'){toast('This PDF is password protected. Open it, save or print a copy without the password, and upload that copy.');return}
@@ -4171,7 +4191,7 @@ function planSheetPanel(tg){
      <div class="row3"><label class="field" for="plW">Width (m)<input id="plW" type="number" min="2" max="14" step="0.1" data-plprop="w" value="${r.w}"></label><label class="field" for="plD">Depth (m)<input id="plD" type="number" min="2" max="8" step="0.1" data-plprop="d" value="${r.d}"></label>${ceilF}</div>`}
    <div class="plh">Floor plan</div>
    ${PB()?`<div class="kv"><span>Uploaded plan</span><b>${esc(PB().name||'Floor plan')}</b></div>`:''}
-   <div class="actions">${PB()&&((PB().edit&&PB().edit.orig)||PE_ORIG)?`<button class="btn primary" data-act="peReopen">Clean up plan</button>`:''}<label class="btn filebtn">${PB()?'Replace floor plan':'Upload floor plan'}<input type="file" id="bgFile" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,.opencalque,.dxf" aria-label="Upload a floor plan PDF or image"></label><button class="btn" data-act="cvOpen" title="Turn a scanned drawing into CAD and read its device tags">Scan to CAD</button>
+   <div class="actions">${PB()?`<button class="btn primary" data-act="peReopen">Clean up plan</button>`:''}<label class="btn filebtn">${PB()?'Replace floor plan':'Upload floor plan'}<input type="file" id="bgFile" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,.opencalque,.dxf" aria-label="Upload a floor plan PDF or image"></label><button class="btn" data-act="cvOpen" title="Turn a scanned drawing into CAD and read its device tags">Scan to CAD</button>
     ${pl.useBg?`<button class="btn" data-act="scaleTool">Set scale</button><button class="btn" data-act="useRoom">Use drawn room</button>`:`${PB()?'<button class="btn" data-act="useBg">Use uploaded plan</button>':''}<button class="btn" data-act="planBlank">${pl.hideRoom?'Show drawn room':'Start from blank'}</button>`}
     ${PB()?'<button class="btn danger" data-act="removeBg">Delete plan</button>':''}</div>
    ${PB()&&pl.useBg?bgControls(PB()):''}
@@ -8389,12 +8409,11 @@ const A={
     let orig=src.orig||null;if(!orig&&ASSETS&&src.file.size<19e6){try{const res=await ASSETS.upload(src.file,{type:src.file.type||(src.pdf?'application/pdf':'image/jpeg')});orig=res.id}catch(e){}}
     PE_ORIG=src.file;const mm=raw?null:peScaleMm(c.width);const rooms=!raw&&PE.ai&&PE.ai.add?PE.ai.rooms:null,rcrop=PE.crop&&PE.crop.slice(),rW=PE.d.W,rH=PE.d.H;
     closeOverlay();PE.svg=null;
-    await bgFromCanvas(c,src.file.name||'Floor plan',{pages:PE.pages,mmW:mm||undefined,clear:PE.clear,edit:{...edit,orig,name:src.file.name||''}});
-    const nOff=PE.removed.size+(PE.blobOff||[]).length,nRm=rooms?peRoomLabels(rooms,rcrop,c.width,c.height,rW,rH):0;if(!raw)toast(`Plan cleaned up${mm?' and set to true scale':''}. ${nOff?plural(nOff,'object')+' removed. ':''}${nRm?plural(nRm,'room label')+' added. ':''}You can clean it again any time from the floor plan panel.`)},
-  async peReopen(){const pl=S.design.plan,bg=pl&&pl.bg,e=bg&&bg.edit;let file=PE_ORIG&&e&&PE_ORIG.name===e.name?PE_ORIG:null;
-    if(!file&&e&&e.orig){try{const r=await fetch('/_blob/'+e.orig);if(r.ok){const b=await r.blob();file=new File([b],e.name||'plan',{type:b.type})}}catch(x){}}
-    if(!file){toast('The original file isn’t saved here. Upload the PDF again to clean it up.');return}
-    planEdit({file,pdf:e?e.kind==='pdf':/pdf/.test(file.type),page:e&&e.page,edit:e,orig:e&&e.orig})},
+    const prev=src.keep?PB():null;
+    await bgFromCanvas(c,src.file.name||'Floor plan',{pages:PE.pages,mmW:mm||undefined,clear:PE.clear,keep:prev,edit:{...edit,orig,name:src.file.name||''}});
+    const nOff=PE.removed.size+(PE.blobOff||[]).length,nRm=rooms?peRoomLabels(rooms,rcrop,c.width,c.height,rW,rH):0;if(!raw)toast(`Plan cleaned up${mm?' and set to true scale':''}. ${nOff?plural(nOff,'object')+' removed. ':''}${nRm?plural(nRm,'room label')+' added. ':''}You can edit it again any time with Select & delete or Eraser on the toolbar.`)},
+  peReopen(){planCleanOpen('select')},
+  planClean(el){planCleanOpen(el.dataset.t||'select')},
   bgFill(){const b=PB();if(!b)return;const A=BG_AREA,f=Math.min(A.w/b.w,A.h/b.h);mut(()=>{bgSizePct(b);bgTransform(f,b.x,b.y,A.x+(A.w-b.w*f)/2-b.x,A.y+(A.h-b.h*f)/2-b.y)});refreshDesign();requestAnimationFrame(()=>fit());toast(`Plan sized to fill the sheet (${bgSizePct(b)}%).`)},
   bgCenter(){const b=PB();if(!b)return;const A=BG_AREA;mut(()=>{bgTransform(1,b.x,b.y,Math.round(A.x+(A.w-b.w)/2-b.x),Math.round(A.y+(A.h-b.h)/2-b.y))});refreshDesign();toast('Plan centered on the sheet.')},
   dcNewOpen(){S.ui.dcNew=true;S.ui.dcDelAsk=null;if(S.view!=='dcenter')go('dcenter');else R.dcenter()},
@@ -9324,6 +9343,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset&&t.dataset.tkck!=null&&S.tkf){const c=S.tkf.ck[+t.dataset.tkck];if(c)c.done=t.checked;return}
   if(t.id==='tkS'){const w=$('#tkNw');if(w)w.style.display=t.value==='blocked'?'':'none';return}
   if(t.id==='tkSd'){const dd=$('#tkDd');if(dd&&dd.value&&dd.value<t.value)dd.value=t.value;return}
+  if(t.id==='erSize'){S.ui.erSize=+t.value;save();return}
   if(t.id==='bgFile'||t.id==='bgFile2'){handleBgFile(t.files&&t.files[0]);t.value='';return}
   if(t.id==='cvFile'){cvPick(t.files&&t.files[0]);t.value='';return}
   if(t.id==='cvCleanOn'){cvKeep();cvOpen();return}
