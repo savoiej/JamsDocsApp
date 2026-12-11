@@ -69,11 +69,17 @@ export async function POST(request: NextRequest) {
     const t = await r.clone().text().catch(() => "");
     if (/web_fetch|beta/i.test(t)) r = await send(true);
   }
-  if (!r) return NextResponse.json({ code: "unavailable", message: "Couldn't reach the assistant." }, { status: 502 });
+  if (!r) {
+    console.error("[api/ai] couldn't reach api.anthropic.com");
+    return NextResponse.json({ code: "unavailable", message: "Couldn't reach the assistant." }, { status: 502 });
+  }
   const data = await r.json().catch(() => null);
   if (!r.ok || !data) {
     const status = r.status === 429 || r.status === 529 ? 429 : 502;
-    return NextResponse.json({ code: status === 429 ? "rate_limited" : "unavailable", message: (data && data.error && data.error.message) || "The assistant returned an error." }, { status });
+    const why = (data && data.error && data.error.message) || "";
+    // what Anthropic said (bad key, no credit, unknown model…), so it shows in the Vercel logs
+    console.error(`[api/ai] Anthropic ${r.status} ${(data && data.error && data.error.type) || ""} model=${payload.model}: ${why}`);
+    return NextResponse.json({ code: status === 429 ? "rate_limited" : "unavailable", message: why ? `The assistant returned an error: ${why}` : "The assistant returned an error." }, { status });
   }
   return NextResponse.json({ content: data.content, stop_reason: data.stop_reason });
 }
