@@ -37,6 +37,7 @@ python3 tests/acts.py     # every button's action has a handler (openSpec is an 
 python3 tests/navt.py     # every sidebar link opens the right page
 python3 tests/crawl.py    # clicks through every SITREP page looking for errors
 python3 tests/crawl2.py   # same for every network docs page
+python3 tests/menut.py    # Admin console → Navigation menu: rearrange, rename, hide, headers, save, reload, reset
 ```
 
 The checks open the page offline and stand in for the claude.ai database with an in-memory one (`tests/harness.py`).

@@ -733,6 +733,7 @@ a.btn{text-decoration:none}
 /* ===== projects ===== */
 .pjsw{display:flex;flex-direction:column;gap:6px;padding:0 4px}
 .pjsw .navgroup{padding:0 6px}
+.nav .navhdr{padding:14px 12px 4px;margin-top:4px}
 .pjsw select{font-size:13px;padding:6px 8px}
 .check{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 .check input{width:16px;height:16px;accent-color:var(--accent)}
@@ -7695,7 +7696,7 @@ const NAV_IC={"av:overview": "<path d=\"M3 11l9-7 9 7\"/><path d=\"M5 10v10h14V1
 NAV_IC['av:drawings']=NAV_IC['av:design'];
 NAV_IC['av:calendar']='<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/>';
 NAV_IC['av:accounting']='<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>';
-const NAVL=[
+const NAV_DEFAULT=[
  {top:'av:overview|Dashboard'},
  {top:'av:inbox|Client inbox|#bInbox'},
  {top:'av:calendar|Calendar'},
@@ -7712,6 +7713,8 @@ const NAVL=[
  {sec:'ndeliver',title:'Deliverables',items:['nl:audit', 'nl:revisions', 'nl:labels', 'nl:docset', 'nl:portal|Client portal']},
  {sec:'store',title:'Store systems',items:['av:registers|Registers|#bReg', 'av:inventory|Store inventory|#bInv']},
  {sec:'work',title:'Workspace',items:['nl:help|Help & guide', 'av:settings|Settings', 'nl:admin|Admin console']}];
+/* the menu actually shown: NAV_DEFAULT rearranged by Admin console → Navigation menu (see navMenu) */
+let NAVL=NAV_DEFAULT;
 const NL_DEF={sites:'Sites & rooms',plans:'Floor plans',devices:'Devices',racks:'Racks',power:'Power',cabling:'Cabling',jacks:'Wall jacks',lifecycle:'Lifecycle & budget',discover:'Import from switches',inventory:'Site inventory',topology:'Topology',ipam:'IP & VLANs',circuits:'WAN circuits',wireless:'Wireless',security:'Firewall & VPN',dnscloud:'DNS & cloud',tickets:'Tickets',board:'Board',billing:'Time & billing',maint:'Maintenance',field:'Field view',contacts:'Contacts',runbooks:'Runbooks',audit:'Audit',revisions:'Revisions',labels:'Labels',docset:'Document set',portal:'Client portal',help:'Help & guide',overview:'Network overview'};
 function nlItem(go){if(!NLST)return go==='admin'||go==='portal'?null:{go,label:NL_DEF[go]||go};const all=[...NLST.top,...NLST.secs.flatMap(x=>x.items)];return all.find(x=>x.go===go)||null}
 function navItem(spec,top,icon){const [k,lab,extra]=spec.split('|'),[kind,go]=k.split(':');if(S.tech&&((kind==='av'&&TECH_HIDE.includes(go))||(kind==='nl'&&go==='billing')))return '';
@@ -7719,9 +7722,10 @@ function navItem(spec,top,icon){const [k,lab,extra]=spec.split('|'),[kind,go]=k.
     return `<button data-go="${go}"${top?' class="navtop"':''}${cur?' aria-current="page"':''} title="${esc(lab)}">${NVI(NAV_IC[k]||icon||'')}<span class="nvl">${esc(lab)}</span>${extra?(extra[0]==='#'?`<span class="badge" id="${extra.slice(1)}">0</span>`:`<span class="k">${esc(extra)}</span>`):''}</button>`}
   const it=nlItem(go);if(!it)return '';const cur=S.view==='networks'&&NLST&&NLST.view===go;
   return `<button data-nlgo="${go}"${it.locked?' class="locked"':''}${cur?' aria-current="page"':''} title="${esc(lab||it.label)}">${NVI(NAV_IC[k]||'<circle cx="12" cy="12" r="2"/>')}<span class="nvl">${esc(lab||it.label)}</span>${it.badge&&it.badge!=='0'?`<span class="badge${it.bad?' bad':''}">${esc(it.badge)}</span>`:''}</button>`}
-function navBuild(){const el=$('#nav');if(!el)return;const st=NLST;
+function navBuild(){const el=$('#nav');if(!el)return;const st=NLST;try{NAVL=navResolve()}catch(e){NAVL=NAV_DEFAULT}
   el.innerHTML=NAVL.map(g=>{
     if(g.top)return navItem(g.top,true);
+    if(g.hdr!=null)return `<div class="navgroup navhdr" role="presentation">${esc(g.hdr)}</div>`;
     if(g.net){const ov=S.view==='networks'&&st&&st.view==='overview';
       return `<div class="nlhd"><label class="navgroup" for="nlNet">Client Networks</label>${st?`<select class="inp" id="nlNet" aria-label="Network">${st.networks.map(n=>`<option value="${esc(n.id)}"${n.id===st.pid?' selected':''}>${esc(n.name)}</option>`).join('')}${st.canWrite?'<option value="__new">+ New network…</option>':''}${st.networks.length?'':'<option value="" selected>No networks yet</option>'}</select>`:'<span class="muted" style="font-size:12px">Loading…</span>'}</div>
        <button data-nlgo="overview" class="navtop"${ov?' aria-current="page"':''}>${NVI('<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>')}<span class="nvl">Network overview</span></button>`}
@@ -7729,9 +7733,40 @@ function navBuild(){const el=$('#nav');if(!el)return;const st=NLST;
     return `<div class="navsec" data-sec="${g.sec}"><button class="navhd" data-navsec="${g.sec}" aria-expanded="true" aria-controls="ns-${g.sec}"><span class="nvl">${esc(g.title)}</span><span class="nvdot"></span><span class="chev"></span></button><div class="navsub" id="ns-${g.sec}" role="group" aria-label="${esc(g.title)}">${items}</div></div>`}).join('');
   try{badges()}catch(e){}try{navApply()}catch(e){}}
 function nlNavRender(){navBuild();if(typeof renderTopbar==='function')renderTopbar()}
+/* ================= NAVIGATION MENU: the sidebar layout an admin sets in Admin console → Navigation menu =================
+   Saved in business settings (SETTINGS.navMenu, so meta/settings in the database) and shown the same to the whole team.
+   { groups:[ {t:'item',k:'av:inbox',l?:'Custom label'} | {t:'net'} | {t:'hdr',title} | {t:'sec',id,title,items:[{k,l?}]} ], hidden:[k] }
+   Anything SITREP adds to the menu after a layout was saved shows up again in its usual section. */
+const NAV_LOCK=['nl:admin'];
+function navCatalog(){const c=new Map();
+  const add=(spec,sec)=>{const [k,lab,extra]=spec.split('|'),go=k.split(':')[1];if(!c.has(k))c.set(k,{k,spec,label:lab||NL_DEF[go]||go,extra:extra||'',sec:sec||'',lock:NAV_LOCK.includes(k)})};
+  NAV_DEFAULT.forEach(g=>{if(g.top)add(g.top,'');(g.items||[]).forEach(x=>add(x,g.sec))});return c}
+function navDefaultMenu(){return {groups:NAV_DEFAULT.map(g=>g.top?{t:'item',k:g.top.split('|')[0]}:g.net?{t:'net'}:{t:'sec',id:g.sec,title:g.title,items:g.items.map(x=>({k:x.split('|')[0]}))}),hidden:[]}}
+function navMenu(src){const cat=navCatalog(),m=src===undefined?SETTINGS.navMenu:src;if(!m||!Array.isArray(m.groups))return navDefaultMenu();
+  const seen=new Set(),T=(v,n)=>String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,n||40);
+  const hidden=(Array.isArray(m.hidden)?m.hidden:[]).filter(k=>cat.has(k)&&!NAV_LOCK.includes(k)&&!seen.has(k)&&(seen.add(k),true));
+  const keep=it=>it&&cat.has(it.k)&&!seen.has(it.k)&&(seen.add(it.k),true),one=it=>{const l=T(it.l);return l&&l!==cat.get(it.k).label?{k:it.k,l}:{k:it.k}};
+  let net=false;const ids=new Set();
+  const groups=m.groups.map(g=>{if(!g||typeof g!=='object')return null;
+    if(g.t==='net'){if(net)return null;net=true;return {t:'net'}}
+    if(g.t==='hdr'){const t=T(g.title);return t?{t:'hdr',title:t}:null}
+    if(g.t==='item')return keep(g)?{t:'item',...one(g)}:null;
+    if(g.t==='sec'){let id=T(g.id,24).replace(/[^\w-]/g,'')||('u'+Math.random().toString(36).slice(2,8));while(ids.has(id))id+='x';ids.add(id);
+      return {t:'sec',id,title:T(g.title)||'Section',items:(Array.isArray(g.items)?g.items:[]).filter(keep).map(one)}}
+    return null}).filter(Boolean);
+  if(!net)groups.push({t:'net'});
+  cat.forEach(c=>{if(seen.has(c.k))return;seen.add(c.k);const sec=c.sec&&groups.find(g=>g.t==='sec'&&g.id===c.sec);if(sec)sec.items.push({k:c.k});else groups.push({t:'item',k:c.k})});
+  return {groups,hidden}}
+function navResolve(){const cat=navCatalog(),m=navMenu(),spec=it=>{const c=cat.get(it.k);return it.l?[it.k,it.l,c.extra].join('|'):c.spec};
+  return m.groups.map(g=>g.t==='net'?{net:true}:g.t==='hdr'?{hdr:g.title}:g.t==='item'?{top:spec(g)}:{sec:g.id,title:g.title,items:g.items.map(spec)})}
+/* what the Admin console's Navigation menu tab reads and saves (it runs in the network module's frame) */
+function nlMenuGet(){const cat=navCatalog();return {menu:navMenu(),defaults:navDefaultMenu(),saved:!!SETTINGS.navMenu,
+  catalog:[...cat.values()].map(c=>({k:c.k,label:c.label,sec:c.sec,lock:c.lock,icon:NAV_IC[c.k]||'',kind:c.k.split(':')[0]}))}}
+function nlMenuSet(m){if(m==null)delete SETTINGS.navMenu;else SETTINGS.navMenu=navMenu(m);saveSettings();nlNavRender();return nlMenuGet()}
+window.nlMenuGet=nlMenuGet;window.nlMenuSet=nlMenuSet;
 navBuild();
 function nlEnsure(){if(NLF)return;const src=$('#nlsrc').textContent.replace(/<\\(\/?script|!--)/gi,'<$1');
-  const shim=`<script>window.NL_EMBED={appUrl:${JSON.stringify(NL_URL)},hash:${JSON.stringify(NL_HASH0)},route:h=>parent.nlRoute(h),go:v=>parent.nlGo(v),bill:o=>parent.nlBill(o),nav:st=>parent.nlNav(JSON.parse(JSON.stringify(st)))};try{Object.defineProperty(window,'claude',{value:{use:n=>parent.nlUse(n)},configurable:true})}catch(e){window.claude={use:n=>parent.nlUse(n)}}<\/script>`;
+  const shim=`<script>window.NL_EMBED={appUrl:${JSON.stringify(NL_URL)},hash:${JSON.stringify(NL_HASH0)},route:h=>parent.nlRoute(h),go:v=>parent.nlGo(v),bill:o=>parent.nlBill(o),nav:st=>parent.nlNav(JSON.parse(JSON.stringify(st))),menu:{get:()=>JSON.parse(JSON.stringify(parent.nlMenuGet())),set:m=>JSON.parse(JSON.stringify(parent.nlMenuSet(m==null?null:JSON.parse(JSON.stringify(m)))))}};try{Object.defineProperty(window,'claude',{value:{use:n=>parent.nlUse(n)},configurable:true})}catch(e){window.claude={use:n=>parent.nlUse(n)}}<\/script>`;
   const nlTheme="<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap\"><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap\"><style>:root{--f-display:\"Bricolage Grotesque\",\"Instrument Sans\",sans-serif;--f-body:\"Instrument Sans\",system-ui,sans-serif;--f-mono:\"JetBrains Mono\",ui-monospace,Menlo,monospace;--amber:#F2B11B}\n:root,:root[data-theme=\"light\"]{--bg:#EEF2F1;--surface:#FFFFFF;--sunk:#E4EAE9;--line:#D3DCDA;--fg:#14232A;--muted:#55666B;--accent:#0B7A83;--accent-ink:#FFFFFF;--accent-soft:#DCEFF0;--ok:#1E7F4F;--warn:#A0670A;--bad:#C0392B;--ok-soft:#DDF0E5;--warn-soft:#FBEFD2;--bad-soft:#F8E1DD}\n@media (prefers-color-scheme: light){:root:not([data-theme=\"dark\"]){--bg:#EEF2F1;--surface:#FFFFFF;--sunk:#E4EAE9;--line:#D3DCDA;--fg:#14232A;--muted:#55666B;--accent:#0B7A83;--accent-soft:#DCEFF0}}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){--bg:#0C1517;--surface:#131F23;--sunk:#0A1113;--line:#22353A;--fg:#E2EBEA;--muted:#93A5A8;--accent:#3DBAC3;--accent-ink:#06191B;--accent-soft:#12353A;--ok:#4CC08A;--warn:#E9B44C;--bad:#F07163;--ok-soft:#123222;--warn-soft:#382A10;--bad-soft:#3A1A17}}\nbody{font-family:var(--f-body);-webkit-font-smoothing:antialiased}\n.vh h1,.kpi .v,.admhero h1,.ghero h1,.lockv h2,.fhero h1{font-family:var(--f-display)!important;font-weight:700!important;letter-spacing:-.025em!important}\n.vh h1{font-size:clamp(28px,2.6vw,36px)!important}\n.ph h2{font:650 16px var(--f-body)!important;letter-spacing:0!important}\n.eyebrow,.kpi .l,.t th,.navgroup,.secthd,.field,.colh,.gtg p,.ghero p,.admhero p,.ovr .h,.facts span,.kv dt{text-transform:none!important;letter-spacing:0!important;font-family:var(--f-body)!important}\n.eyebrow{font-size:13px!important;font-weight:500!important}\n.kpi .l{font-size:13px!important;font-weight:500!important}\n.t th{font-size:12.5px!important;font-weight:600!important}\n.secthd{font-size:13px!important;font-weight:650!important;color:var(--fg)!important}\n.panel{border-radius:12px}\n.btn{border-radius:8px;font-weight:600}\n.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}\n.admhero{background:linear-gradient(135deg,#14252A,#0B4F56)!important}\n:focus-visible{outline:2px solid var(--amber)!important}\n:root[data-palette=\"jdd\"]{--pa:#4373C4;--hl:#88E040;--g1:#E3ECFA;--g2:#9FBBE8;--g3:#C3D5F1;--pad:#7FA4E6;--dg1:#2B4F8F;--dg2:#1F3561;--dg3:#0D1630}\n:root[data-palette=\"lagoon\"]{--pa:#0B7480;--hl:#F2C230;--g1:#DDF3F1;--g2:#8FD3CF;--g3:#BFE6E3;--pad:#4FC7CF;--dg1:#0E5A60;--dg2:#0B3E44;--dg3:#061E22}\n:root[data-palette=\"sunset\"]{--pa:#C2410C;--hl:#F59E0B;--g1:#FDE7D9;--g2:#F5B79A;--g3:#F9D3C0;--pad:#FB923C;--dg1:#7C2D12;--dg2:#4A1D0D;--dg3:#1C0F0A}\n:root[data-palette=\"forest\"]{--pa:#2E7D32;--hl:#A3E635;--g1:#E3F1E1;--g2:#A8D5A2;--g3:#CDE7C9;--pad:#6CCB72;--dg1:#1F5A24;--dg2:#163F1A;--dg3:#0A1C0C}\n:root[data-palette=\"orchid\"]{--pa:#6D4AE0;--hl:#F472B6;--g1:#ECE6FD;--g2:#B9A8F3;--g3:#D6CCF8;--pad:#A78BFA;--dg1:#4C2F9E;--dg2:#2E1D63;--dg3:#120B2A}\n:root[data-palette=\"graphite\"]{--pa:#3F4654;--hl:#F2B11B;--g1:#ECEEF2;--g2:#B9BEC8;--g3:#D6D9DF;--pad:#AEB6C4;--dg1:#3A404C;--dg2:#252A33;--dg3:#0F1115}\n:root[data-palette=\"custom\"]{--g1:color-mix(in srgb,var(--pa) 14%,#fff);--g2:color-mix(in srgb,var(--pa) 45%,#fff);--g3:color-mix(in srgb,var(--pa) 28%,#fff);--pad:color-mix(in srgb,var(--pa) 55%,#fff);--dg1:color-mix(in srgb,var(--pa) 55%,#000);--dg2:color-mix(in srgb,var(--pa) 32%,#000);--dg3:color-mix(in srgb,var(--pa) 12%,#05070c)}\n:root[data-glass]{--f-display:\"Inter\",sans-serif;--f-body:\"Inter\",system-ui,sans-serif;--amber:var(--hl)}\n:root[data-glass],:root[data-glass][data-theme=\"light\"]{--bg:#F1F2F7;--surface:#FFFFFF;--sunk:#EEF0F5;--line:#E2E5ED;--fg:#17171C;--muted:#5F6272;--accent:var(--pa);--accent-ink:#FFFFFF;--accent-soft:color-mix(in srgb,var(--pa) 12%,#fff);--ok:#2F7D18;--ok-soft:#E6F6D6;--warn:#9A5A00;--warn-soft:#FDECC8;--bad:#C0392B;--bad-soft:#FDE2DF;--sheet:#FCFDFF;--grid:#E7EBF3;--gridmaj:#D7DEEA}\n@media (prefers-color-scheme: dark){:root[data-glass]:not([data-theme=\"light\"]){--bg:color-mix(in srgb,var(--dg3) 55%,#13151C);--surface:color-mix(in srgb,var(--dg3) 35%,#1C2029);--sunk:color-mix(in srgb,var(--dg3) 50%,#0E1015);--line:color-mix(in srgb,var(--pad) 14%,#2A2E3A);--fg:#E8ECF5;--muted:#A3AABB;--accent:var(--pad);--accent-ink:#0B0F1A;--accent-soft:color-mix(in srgb,var(--pad) 18%,#1C2029);--ok:#9BE05C;--ok-soft:#1E3318;--warn:#F0B44C;--warn-soft:#3A2D15;--bad:#F07163;--bad-soft:#3D1D1B;--sheet:color-mix(in srgb,var(--dg3) 40%,#161920);--grid:#1E222C;--gridmaj:#282D39}}\n:root[data-glass][data-theme=\"dark\"]{--bg:color-mix(in srgb,var(--dg3) 55%,#13151C);--surface:color-mix(in srgb,var(--dg3) 35%,#1C2029);--sunk:color-mix(in srgb,var(--dg3) 50%,#0E1015);--line:color-mix(in srgb,var(--pad) 14%,#2A2E3A);--fg:#E8ECF5;--muted:#A3AABB;--accent:var(--pad);--accent-ink:#0B0F1A;--accent-soft:color-mix(in srgb,var(--pad) 18%,#1C2029);--ok:#9BE05C;--ok-soft:#1E3318;--warn:#F0B44C;--warn-soft:#3A2D15;--bad:#F07163;--bad-soft:#3D1D1B;--sheet:color-mix(in srgb,var(--dg3) 40%,#161920);--grid:#1E222C;--gridmaj:#282D39}\n:root[data-glass] .panel{border-radius:18px}\n:root[data-glass] .btn{border-radius:999px}\n:root[data-glass] .btn.primary{background:#121218;border-color:#121218;color:#fff}\n:root[data-glass][data-theme=\"dark\"] .btn.primary{background:var(--pad);border-color:var(--pad);color:#0B0F1A}\n:root[data-glass] .admhero{background:linear-gradient(135deg,var(--pa),color-mix(in srgb,var(--pa) 70%,#000))!important}\n:root[data-glass] :focus-visible{outline-color:var(--accent)!important}\n</style>";
   NLF=document.createElement('iframe');NLF.className='nlframe';NLF.addEventListener('load',()=>{try{NLF.contentDocument.addEventListener('click',blobClick,true);palApplyTo(NLF.contentDocument,palGet());modeApplyTo(NLF.contentDocument,modeGet())}catch(e){}});NLF.title='Network documentation';const palCss=(document.getElementById('palHfh')||{}).outerHTML||'';NLF.srcdoc=src.replace('<head>','<head>'+shim).replace('<div class="app">',nlTheme+palCss+'<div class="app">');$('#v-networks').appendChild(NLF)}
 function nlOpen(v){const api=NLF&&NLF.contentWindow&&NLF.contentWindow.NL_API;if(!api)NL_HASH0=v;if(S.view!=='networks')go('networks');if(api)api.go(v);nlNavRender()}
@@ -14059,12 +14094,88 @@ const acctNets=id=>[...S.projects.values()].filter(p=>p.account===id);
 const fmtMoney0=n=>'$'+Math.round(n).toLocaleString('en-US');
 function acctMRR(a){const p=S.admin.plans.get(a.plan);if(!p||!['Active','Past due'].includes(a.status))return 0;return a.cycle==='Annual'?p.price*10/12:p.price}
 
+/* ---------- Admin console → Navigation menu: arrange SITREP's sidebar (shown only when this module runs inside SITREP) ---------- */
+const MN=()=>S.ui.mnu;
+function mnLoad(r){r=r||EMB.menu.get();S.ui.mnu=r.menu;S.ui.mnuCat=r.catalog;S.ui.mnuDef=r.defaults;S.ui.mnuSaved=r.saved;S.ui.mnuDirty=false;S.ui.mnuReset=false}
+const mnCat=k=>(S.ui.mnuCat||[]).find(c=>c.k===k)||{k,label:k,kind:''};
+const mnIco=k=>`<svg class="mnic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${mnCat(k).icon||'<circle cx="12" cy="12" r="2"/>'}</svg>`;
+const mnBtn=(act,attrs,label,txt,dis)=>`<button type="button" class="btn sm mnb" data-act="${act}" ${attrs} aria-label="${esc(label)}" title="${esc(label)}"${dis?' disabled':''}>${txt}</button>`;
+const mnGrip=p=>`<span class="mngrip" draggable="true" data-mng="${p}" title="Drag to move" aria-hidden="true">⋮⋮</span>`;
+function mnItemRow(it,p,secs,n,j){const c=mnCat(it.k),where=p[0]==='s'?p.split(':')[1]:'';
+  const opts=`<option value="top"${where===''?' selected':''}>Top level</option>`+secs.map(([gi,g])=>`<option value="${gi}"${String(gi)===where?' selected':''}>${esc(g.title)}</option>`).join('');
+  return `<div class="mnrow mnitem" data-mnp="${p}">${mnGrip(p)}${mnIco(it.k)}<input class="inp mnlab" data-mnl="${p}" value="${esc(it.l||c.label)}" placeholder="${esc(c.label)}" title="${it.l?'Renamed. Original name: '+esc(c.label):''}" aria-label="Name shown for ${esc(c.label)}" maxlength="40"><span class="mnkind">${c.kind==='nl'?'Network docs':''}</span>
+   <select class="inp mnmv" data-mnmv="${p}" aria-label="Move ${esc(c.label)} to">${opts}</select>${mnBtn('mnMove',`data-p="${p}" data-d="-1"`,'Move '+c.label+' up','↑',j===0)}${mnBtn('mnMove',`data-p="${p}" data-d="1"`,'Move '+c.label+' down','↓',j===n-1)}
+   ${c.lock?'<span class="mnlock" title="Always in the menu, so you can always get back to the Admin console">Always shown</span>':mnBtn('mnHide',`data-p="${p}"`,'Hide '+c.label,'Hide')}</div>`}
+function vMenu(){if(!EMB?.menu)return '<div class="panel empty"><b>Open the Admin console from SITREP to arrange its menu.</b></div>';
+  if(!S.ui.mnu)mnLoad();const m=MN(),G=m.groups,secs=G.map((g,i)=>[i,g]).filter(([,g])=>g.t==='sec'),dirty=S.ui.mnuDirty;
+  const gBtns=(i,lab)=>mnBtn('mnMove',`data-p="g:${i}" data-d="-1"`,'Move '+lab+' up','↑',i===0)+mnBtn('mnMove',`data-p="g:${i}" data-d="1"`,'Move '+lab+' down','↓',i===G.length-1);
+  const rows=G.map((g,i)=>{
+    if(g.t==='item')return mnItemRow(g,'g:'+i,secs,G.length,i);
+    if(g.t==='net')return `<div class="mnrow mnnet" data-mnp="g:${i}">${mnGrip('g:'+i)}<b>Client Networks</b><span class="muted mnsub">Network picker and Network overview</span><span class="sp"></span>${gBtns(i,'Client Networks')}</div>`;
+    if(g.t==='hdr')return `<div class="mnrow mnhdr" data-mnp="g:${i}">${mnGrip('g:'+i)}<span class="mntag">Header</span><input class="inp mntitle" data-mnt="${i}" value="${esc(g.title)}" aria-label="Header text" maxlength="40"><span class="sp"></span>${gBtns(i,'header '+g.title)}${mnBtn('mnDel',`data-p="g:${i}"`,'Remove header '+g.title,'Remove')}</div>`;
+    return `<div class="mnsec"><div class="mnrow mnsechd" data-mnp="g:${i}">${mnGrip('g:'+i)}<span class="mntag">Section</span><input class="inp mntitle" data-mnt="${i}" value="${esc(g.title)}" aria-label="Section name" maxlength="40"><span class="muted mnsub">${g.items.length} page${g.items.length===1?'':'s'}</span><span class="sp"></span>${gBtns(i,'section '+g.title)}${mnBtn('mnDel',`data-p="g:${i}"`,'Remove section '+g.title+' (its pages move to the top level)','Remove')}</div>
+     <div class="mnitems" data-mndrop="s:${i}">${g.items.map((it,j)=>mnItemRow(it,`s:${i}:${j}`,secs,g.items.length,j)).join('')||'<p class="mnempty">Empty section, so it’s left out of the sidebar. Drag pages here, or pick it in a page’s “Move to” list.</p>'}</div></div>`}).join('');
+  const hid=m.hidden.map(k=>{const c=mnCat(k);return `<li>${mnIco(k)}<span>${esc(c.label)}</span>${mnBtn('mnShow',`data-k="${esc(k)}"`,'Show '+c.label+' again','Show')}</li>`}).join('');
+  return `<style>.mnwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}@media (max-width:980px){.mnwrap{grid-template-columns:1fr}}
+.mnside{display:flex;flex-direction:column;gap:16px;position:sticky;top:12px}.mnside .panel{margin:0}.mnlist{display:flex;flex-direction:column;gap:6px;min-height:60px}
+.mnrow{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff)}
+.mnrow .inp{height:30px;padding:4px 8px;margin:0}.mnlab{flex:1;min-width:110px}.mntitle{flex:0 1 240px;min-width:110px;font-weight:600}
+.mngrip{cursor:grab;color:var(--muted);letter-spacing:-3px;user-select:none;padding:2px 4px 2px 0;font-weight:700}.mngrip:active{cursor:grabbing}
+.mnsec{border:1px solid var(--line);border-radius:10px;padding:4px;background:var(--sunk,#f4f6f6)}.mnsec .mnsechd{border-color:transparent;background:transparent}
+.mnitems{display:flex;flex-direction:column;gap:5px;padding:2px 2px 4px 22px;min-height:34px}.mnhdr{border-style:dashed;background:transparent}
+.mntag{font:600 10px/1 var(--f-mono,monospace);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:3px 5px;white-space:nowrap}
+.mnkind,.mnlock,.mnsub{font-size:11px;color:var(--muted);white-space:nowrap}.mnmv{width:auto!important;max-width:170px}.mnb{min-width:32px;justify-content:center}
+.mnempty{margin:4px 0;font-size:12px;color:var(--muted)}.mnrow .sp{flex:1}.mnic{flex:none;color:var(--muted)}
+.mnhid{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.mnhid li{display:flex;align-items:center;gap:8px}.mnhid li span{flex:1}
+.mnsave{display:flex;flex-direction:column;gap:8px}.mnsave .btn{justify-content:center}.mnover{outline:2px dashed var(--accent,#0B7A83);outline-offset:2px}.mndrag{opacity:.45}
+@media (max-width:700px){.mnkind,.mnsub{display:none}.mnrow{flex-wrap:wrap}}</style>
+  <p class="note">Arrange the SITREP sidebar for your whole team. Drag the ⋮⋮ handle (or use the arrows) to reorder, use “Move to” to put a page in another section, type over a page’s name to rename it, and hide pages you don’t use. Sections open and close; headers are plain labels between groups. Nothing changes until you press Save menu.</p>
+  <div class="mnwrap"><div class="panel mnmain"><div class="ph"><h2>Menu</h2><div class="actions">${mnBtn('mnAdd','data-k="sec"','Add a section','+ Section')}${mnBtn('mnAdd','data-k="hdr"','Add a header','+ Header')}</div></div><div class="pb mnlist" data-mndrop="g:${G.length}">${rows}</div></div>
+   <div class="mnside"><div class="panel"><div class="pb mnsave"><button class="btn primary" data-act="mnSave"${dirty?'':' disabled'}>Save menu</button><button class="btn" data-act="mnUndo"${dirty?'':' disabled'}>Discard changes</button><button class="btn" data-act="mnReset">Reset to SITREP’s default</button>
+    <p class="note" style="margin:4px 0 0" id="mnState">${dirty?'You have unsaved changes.':S.ui.mnuSaved?'Your saved layout is in use.':'Using SITREP’s default layout.'}</p></div></div>
+    <div class="panel"><div class="ph"><h2>Hidden · ${m.hidden.length}</h2></div><div class="pb">${hid?`<ul class="mnhid">${hid}</ul>`:'<p class="note" style="margin:0">Nothing hidden.</p>'}</div></div>
+    <p class="note">Technicians still won’t see money pages, pages a plan leaves out stay hidden, and the Admin console always stays in the menu. New SITREP pages appear in their usual section.</p></div></div>`}
+function mnRef(p){const a=p.split(':'),G=MN().groups;return a[0]==='g'?{list:G,i:+a[1]}:{list:G[+a[1]].items,i:+a[2]}}
+function mnTake(p){const r=mnRef(p);return r.list.splice(r.i,1)[0]}
+function mnDirty(){S.ui.mnuDirty=true;S.ui.mnuReset=false}
+const mnIsItem=p=>p[0]==='s'||MN().groups[+p.split(':')[1]]?.t==='item';
+const mnPlain=(o,top)=>{const x={k:o.k,...(o.l?{l:o.l}:{})};return top?{t:'item',...x}:x};
+function mnMove(p,d){const r=mnRef(p),j=r.i+d;if(j<0||j>=r.list.length)return;[r.list[r.i],r.list[j]]=[r.list[j],r.list[r.i]];mnDirty();render()}
+function mnMoveTo(p,to){const G=MN().groups,cur=mnRef(p),src=cur.list===G?null:G[+p.split(':')[1]],dest=to==='top'?null:G[+to];if(dest===src)return;
+  const o=mnTake(p);if(dest)dest.items.push(mnPlain(o));else{const at=src?G.indexOf(src)+1:G.length;G.splice(at,0,mnPlain(o,true))}mnDirty();render()}
+function mnDrop(src,dst,onHead){if(!src||!dst||src===dst)return;const G=MN().groups,item=mnIsItem(src),d=dst.split(':');let list=G,ref=null;
+  if(d[0]==='s'){const sec=G[+d[1]];if(item){list=sec.items;ref=d.length===3?sec.items[+d[2]]:null}else ref=sec}
+  else{const i=+d[1],tg=G[i];if(tg&&tg.t==='sec'&&item&&onHead)list=tg.items;else ref=tg||null}
+  const sr=mnRef(src),so=sr.list[sr.i];if(ref===so||(!item&&list!==G))return;
+  let o=mnTake(src);if(item)o=mnPlain(o,list===G);const at=ref?list.indexOf(ref):-1;list.splice(at<0?list.length:at,0,o);mnDirty();render()}
+function mnAct(A,b){const m=MN();if(!m)return;
+  if(A==='mnMove')mnMove(b.dataset.p,+b.dataset.d);
+  else if(A==='mnHide'){const o=mnTake(b.dataset.p);m.hidden.push(o.k);mnDirty();render()}
+  else if(A==='mnShow'){const k=b.dataset.k;m.hidden=m.hidden.filter(x=>x!==k);const sec=m.groups.find(g=>g.t==='sec'&&g.id===mnCat(k).sec);if(sec)sec.items.push({k});else m.groups.push({t:'item',k});mnDirty();render();toast(mnCat(k).label+' is back in the menu')}
+  else if(A==='mnDel'){const i=+b.dataset.p.split(':')[1],g=m.groups[i];m.groups.splice(i,1,...(g.t==='sec'?g.items.map(it=>mnPlain(it,true)):[]));mnDirty();render()}
+  else if(A==='mnAdd'){const sec=b.dataset.k==='sec';m.groups.push(sec?{t:'sec',id:'u'+Date.now().toString(36).slice(-5)+Math.random().toString(36).slice(2,5),title:'New section',items:[]}:{t:'hdr',title:'New header'});mnDirty();render();
+    requestAnimationFrame(()=>{const f=[...document.querySelectorAll('[data-mnt]')].pop();if(f){f.focus();f.select();f.scrollIntoView({block:'center'})}})}
+  else if(A==='mnUndo'){mnLoad();render()}
+  else if(A==='mnReset'){S.ui.mnu=structuredClone(S.ui.mnuDef);S.ui.mnuDirty=true;S.ui.mnuReset=true;render();toast('Default layout loaded. Press Save menu to use it.')}
+  else if(A==='mnSave'){try{const r=EMB.menu.set(S.ui.mnuReset?null:m);mnLoad(r);render();toast('Menu saved')}catch(e){toast('Couldn’t save the menu. Try again.')}}}
+function mnTouched(){S.ui.mnuDirty=true;S.ui.mnuReset=false;document.querySelectorAll('[data-act="mnSave"],[data-act="mnUndo"]').forEach(x=>x.disabled=false);const st=document.getElementById('mnState');if(st)st.textContent='You have unsaved changes.'}
+document.addEventListener('input',e=>{const t=e.target;if(!t||!MN())return;
+  if(t.dataset.mnl){const r=mnRef(t.dataset.mnl),it=r.list[r.i],v=t.value.replace(/\s+/g,' ').trim();if(!it)return;if(v&&v!==mnCat(it.k).label)it.l=v;else delete it.l;mnTouched()}
+  else if(t.dataset.mnt){const g=MN().groups[+t.dataset.mnt];if(!g)return;g.title=t.value;mnTouched()}});
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.mnmv&&MN())mnMoveTo(t.dataset.mnmv,t.value)});
+let MNDRAG=null;
+document.addEventListener('dragstart',e=>{const g=e.target.closest&&e.target.closest('[data-mng]');if(!g)return;MNDRAG=g.dataset.mng;const row=g.closest('.mnrow');try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',MNDRAG);if(row)e.dataTransfer.setDragImage(row,16,16)}catch(_){}requestAnimationFrame(()=>row&&row.classList.add('mndrag'))});
+const mnTarget=e=>{if(!MNDRAG||!e.target.closest)return null;const row=e.target.closest('[data-mnp]');if(row&&row.closest('.mnlist'))return row;const z=e.target.closest('[data-mndrop]');return z};
+document.addEventListener('dragover',e=>{const t=mnTarget(e);if(!t)return;e.preventDefault();try{e.dataTransfer.dropEffect='move'}catch(_){}document.querySelectorAll('.mnover').forEach(x=>x!==t&&x.classList.remove('mnover'));t.classList.add('mnover')});
+document.addEventListener('drop',e=>{const t=mnTarget(e);if(!t)return;e.preventDefault();const src=MNDRAG;MNDRAG=null;document.querySelectorAll('.mnover').forEach(x=>x.classList.remove('mnover'));mnDrop(src,t.dataset.mnp||t.dataset.mndrop,t.classList.contains('mnsechd'))});
+document.addEventListener('dragend',()=>{MNDRAG=null;document.querySelectorAll('.mnover,.mndrag').forEach(x=>x.classList.remove('mnover','mndrag'))});
 function vAdmin(){if(!S.owner)return '<div class="panel empty"><b>Owner only</b></div>';
   const tab=S.ui.admTab||'overview',A=[...S.admin.accounts.values()].sort(by('name')),P=tiersSorted();
   const mrr=A.reduce((s2,a)=>s2+acctMRR(a),0),act=A.filter(a=>a.status==='Active'),trial=A.filter(a=>a.status==='Trial'),due=A.filter(a=>a.status==='Past due');
-  const tabs=[['overview','Overview'],['customers','Customers · '+A.length],['plans','Plans & modules'],['networks','Networks · '+S.projects.size]];
+  const tabs=[['overview','Overview'],['customers','Customers · '+A.length],['plans','Plans & modules'],['networks','Networks · '+S.projects.size],...(EMB?.menu?[['menu','Navigation menu']]:[])];
   let body='';
-  if(tab==='overview'){const col=['#2f6fd6','#1d8656','#a86d12','#8a4fd1','#bf3d36'];const mix=P.map((p,i)=>({p,n:A.filter(a=>a.plan===p.id&&!['Cancelled'].includes(a.status)).length,c:col[i%col.length]}));const tot=mix.reduce((s2,x)=>s2+x.n,0)||1;
+  if(tab==='menu')body=vMenu();
+  else if(tab==='overview'){const col=['#2f6fd6','#1d8656','#a86d12','#8a4fd1','#bf3d36'];const mix=P.map((p,i)=>({p,n:A.filter(a=>a.plan===p.id&&!['Cancelled'].includes(a.status)).length,c:col[i%col.length]}));const tot=mix.reduce((s2,x)=>s2+x.n,0)||1;
     const soon=trial.filter(a=>a.trialEnds&&daysTo(a.trialEnds)!=null&&daysTo(a.trialEnds)<=14).sort(by('trialEnds'));
     const over=A.filter(a=>{const p=S.admin.plans.get(a.plan);return p&&+p.networks&&acctNets(a.id).length>+p.networks});
     body=`<div class="kpis">${[['Monthly recurring',fmtMoney0(mrr),fmtMoney0(mrr*12)+' a year'],['Paying customers',act.length+due.length,due.length?due.length+' past due':'all current'],['Trials',trial.length,soon.length?soon.length+' ending in 14 days':'none ending soon'],['Networks',S.projects.size,[...S.projects.values()].filter(p=>!p.account).length+' in-house']].map(([l,v,x])=>`<div class="panel kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${x}</div></div>`).join('')}</div>
@@ -15710,6 +15821,7 @@ document.addEventListener('click',async e=>{
    case 'editProject':projectDialog(project());break;
    case 'loadSample':await loadSample();go('overview');break;
    case 'admTab':S.ui.admTab=b.dataset.k;render();break;
+   case 'mnMove':case 'mnHide':case 'mnShow':case 'mnDel':case 'mnAdd':case 'mnUndo':case 'mnReset':case 'mnSave':mnAct(A,b);break;
    case 'embInvoices':EMB?.go?.('clients');break;
    case 'helpFor':helpJump(b.dataset.k);break;
    case 'guidePdf':await guidePdf();break;
