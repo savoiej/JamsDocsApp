@@ -851,6 +851,15 @@ tr.freerow td{color:var(--muted)}
 .cwlist{list-style:none;margin:0;padding:0}
 .cwlist li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;flex-wrap:wrap}
 .cwlist li:last-child{border-bottom:0}
+.plgrp{border-top:1px solid var(--line)}
+.plgrp>summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;cursor:pointer;user-select:none}
+.plgrp>summary::-webkit-details-marker{display:none}
+.plgrp .plgc{display:inline-block;transition:transform .15s;color:var(--muted)}
+.plgrp[open] .plgc{transform:rotate(90deg)}
+.plgrp .plgn{font-weight:600;font-size:13px}
+.plgrp .plgm{font-size:12px}
+@media (hover:hover) and (pointer:fine){.plgrp>summary:hover{background:var(--hover,rgba(127,127,127,.06))}}
+.plgrp>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .cwlist li.cwtk{cursor:pointer;transition:background .12s}
 @media (hover:hover) and (pointer:fine){.cwlist li.cwtk:hover{background:var(--hover,rgba(127,127,127,.08))}}
 .cwlist li.cwtk:active{background:var(--hover,rgba(127,127,127,.12))}
@@ -5133,9 +5142,10 @@ R.library=function(){
   ${S.ui.ptOpen?ptPanelHTML():''}
   ${S.sr&&S.sr.open?srPanelHTML():''}
   ${pls.length&&canPrice()?`<div class="panel"><div class="ph" style="flex-wrap:wrap"><h2>Price lists</h2><span class="muted" style="font-size:12px">Import a newer list from the same brand to update its prices</span><span class="tgrow"></span><label class="field inl" for="pDays">Flag lists older than<select class="inp" id="pDays" style="width:auto">${[30,60,90,180,365].map(d=>`<option value="${d}" ${priceDays()===d?'selected':''}>${d} days</option>`).join('')}</select></label></div>
-   ${(()=>{const st=pls.filter(l=>ageDays(l.at)>priceDays());return st.length?`<div class="pb" style="padding-bottom:0"><div class="banner" style="margin:0"><span><b>${esc(st.length===1?st[0].brand:`${st[0].brand} and ${plural(st.length-1,'other brand')}`)}: prices over ${priceDays()} days old.</b> Ask for current lists and import them; open proposals using them show a warning.</span></div></div>`:''})()}<div class="scroll"><table class="t"><thead><tr><th>Brand</th><th>List</th><th>Imported</th><th class="n">Products</th><th class="n">With photos</th><th class="n">Need ports</th><th></th></tr></thead><tbody>
-   ${pls.map((l,i)=>`<tr><td><b>${esc(l.brand)}</b></td><td class="mono" style="font-size:12px">${esc(clip(l.name,44))}</td><td>${esc(dayFmtIso(l.at))}${ageDays(l.at)>priceDays()?` <span class="chip Overdue">${esc(ageTxt(ageDays(l.at)))} old</span>`:''}</td><td class="n">${l.n}</td><td class="n">${l.photos}</td><td class="n">${l.need?`<button class="lnk" data-act="srList" data-i="${i}">${l.need}</button>`:'0'}</td><td style="white-space:nowrap"><button class="btn sm" data-act="libBrandShow" data-v="${esc(l.brand)}">Show</button> ${S.ui.plDel===i?`<span class="muted sm">Remove the ones no project uses?</span> <button class="btn sm danger" data-act="plDelGo" data-i="${i}">Remove</button> <button class="btn sm" data-act="plDelAsk" data-i="-1">Keep</button>`:`<button class="btn sm" data-act="plDelAsk" data-i="${i}">Remove…</button>`}</td></tr>`).join('')}
-  </tbody></table></div></div>`:''}
+   ${(()=>{const st=pls.filter(l=>ageDays(l.at)>priceDays());return st.length?`<div class="pb" style="padding-bottom:0"><div class="banner" style="margin:0"><span><b>${esc(st.length===1?st[0].brand:`${st[0].brand} and ${plural(st.length-1,'other brand')}`)}: prices over ${priceDays()} days old.</b> Ask for current lists and import them; open proposals using them show a warning.</span></div></div>`:''})()}${plGroups(pls).map(g=>{const op=!!(S.ui.plG||{})[g.name],old=g.rows.some(([l])=>ageDays(l.at)>priceDays());
+     return `<details class="plgrp" data-g="${esc(g.name)}" ${op?'open':''}><summary><span class="plgc" aria-hidden="true">▸</span><span class="plgn mono">${esc(clip(g.name,70))}</span><span class="muted plgm">${plural(g.rows.length,'brand')} · ${plural(g.n,'product')} · ${esc(dayFmtIso(g.at))}</span>${old?`<span class="chip Overdue">Old prices</span>`:''}</summary>
+     <div class="scroll"><table class="t"><thead><tr><th>Brand</th><th>Imported</th><th class="n">Products</th><th class="n">With photos</th><th class="n">Need ports</th><th></th></tr></thead><tbody>
+     ${g.rows.map(([l,i])=>`<tr><td><b>${esc(l.brand)}</b></td><td>${esc(dayFmtIso(l.at))}${ageDays(l.at)>priceDays()?` <span class="chip Overdue">${esc(ageTxt(ageDays(l.at)))} old</span>`:''}</td><td class="n">${l.n}</td><td class="n">${l.photos}</td><td class="n">${l.need?`<button class="lnk" data-act="srList" data-i="${i}">${l.need}</button>`:'0'}</td><td style="white-space:nowrap"><button class="btn sm" data-act="libBrandShow" data-v="${esc(l.brand)}">Show</button> ${S.ui.plDel===i?`<span class="muted sm">Remove the ones no project uses?</span> <button class="btn sm danger" data-act="plDelGo" data-i="${i}">Remove</button> <button class="btn sm" data-act="plDelAsk" data-i="-1">Keep</button>`:`<button class="btn sm" data-act="plDelAsk" data-i="${i}">Remove…</button>`}</td></tr>`).join('')}</tbody></table></div></details>`}).join('')}</div>`:''}
   ${findHTML()}
   <div class="libwrap">${libFacetsHTML(lib.filter(base),pool,brands,U)}
   <div class="panel libres"><div class="ph libbar"><label class="libsrch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="libQ" type="search" placeholder="Search model, brand, description or category" value="${esc(libQ)}" aria-label="Search products" autocomplete="off"></label>
@@ -6744,6 +6754,10 @@ R.proposal=function(){
   S.liveSet=null;propParts();
 };
 /* ---------- price freshness ---------- */
+/* price lists grouped by the file they came from, newest first */
+function plGroups(pls){const m=new Map();pls.forEach((l,i)=>{const k=l.name||l.brand;if(!m.has(k))m.set(k,{name:k,rows:[],n:0,at:l.at});const g=m.get(k);g.rows.push([l,i]);g.n+=+l.n||0;if(String(l.at)>String(g.at))g.at=l.at});
+  return [...m.values()].sort((a,b)=>String(b.at).localeCompare(String(a.at))||a.name.localeCompare(b.name))}
+document.addEventListener('toggle',e=>{const d=e.target;if(!d||!d.classList||!d.classList.contains('plgrp'))return;S.ui.plG=S.ui.plG||{};S.ui.plG[d.dataset.g]=d.open},true);
 const priceDays=()=>+SETTINGS.priceDays||90;
 const ageDays=d=>{if(!d)return 0;const t=new Date(d+'T12:00:00');return isNaN(t)?0:Math.floor((Date.now()-t)/864e5)};
 const ageTxt=n=>n<45?`${n} days`:n<365?`${Math.round(n/30.4)} months`:`${(n/365).toFixed(n<730?1:0)} years`;
