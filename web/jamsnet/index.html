@@ -851,6 +851,10 @@ tr.freerow td{color:var(--muted)}
 .cwlist{list-style:none;margin:0;padding:0}
 .cwlist li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;flex-wrap:wrap}
 .cwlist li:last-child{border-bottom:0}
+.cwlist li.cwtk{cursor:pointer;transition:background .12s}
+@media (hover:hover) and (pointer:fine){.cwlist li.cwtk:hover{background:var(--hover,rgba(127,127,127,.08))}}
+.cwlist li.cwtk:active{background:var(--hover,rgba(127,127,127,.12))}
+.cwlist li.cwtk:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .cwcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
 .vh h1 .chip{vertical-align:middle;font-size:12px}
 .tline{list-style:none;margin:0;padding:4px 14px 14px;display:flex;flex-direction:column}
@@ -7427,7 +7431,7 @@ document.addEventListener('dragover',e=>{const col=e.target.closest&&e.target.cl
 document.addEventListener('drop',e=>{const col=e.target.closest&&e.target.closest('.col[data-tcol]');if(!col)return;const id=e.dataTransfer.getData('text/x-task');if(!id)return;e.preventDefault();
   const t=S.tasks.find(x=>x.id===id);if(t&&t.col!==col.dataset.tcol)tkSetCol(t,col.dataset.tcol);else tkRenderBody()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.id==='tkCkNew'){e.preventDefault();A.taskCkAdd();return}
-  if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.matches&&e.target.matches('.tkopen[role="button"]')){e.preventDefault();e.target.click()}});
+  if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.matches&&e.target.matches('.tkopen[role="button"],.cwtk[role="button"]')){e.preventDefault();e.target.click()}});
 
 /* ---------- Team week: every person's tasks across all projects ---------- */
 function tkWeekStart(off){const d=new Date();d.setHours(12,0,0,0);const dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow+7*(off||0));return d.toISOString().slice(0,10)}
@@ -11703,7 +11707,7 @@ function renderCW(c){
      ||`<div class="panel empty"><h2>No drawings yet</h2><p class="muted">Start a design, or an as-built survey of what’s already installed.</p><button class="btn primary" data-act="clientProject" data-id="${c.id}">+ New project</button></div>`}
   else if(tab==='service')body=`<div class="two"><div class="panel"><div class="ph"><h2>Tickets</h2><span class="muted mono" style="font-size:12px">${openT.length} open</span></div>
       <div class="pb timeform" style="border-bottom:1px solid var(--line)"><label class="field" for="cwIssue" style="flex:2 1 220px">New ticket<input id="cwIssue" placeholder="What’s wrong, in the client’s words"></label><label class="field" for="cwRoom" style="flex:1 1 120px">Room<input id="cwRoom" placeholder="e.g. Boardroom"></label><label class="field" for="cwPri" style="flex:0 1 110px">Priority<select id="cwPri"><option>Low</option><option selected>Medium</option><option>High</option></select></label><button class="btn primary" data-act="cwTicket">Create</button></div>
-      ${tickets.length?`<ul class="cwlist">${tickets.map(t=>`<li><span><span class="mono">${esc(t.id)}</span> <b>${esc(t.issue)}</b><br><span class="muted" style="font-size:12px">${esc(t.site)}${t.tech?' · '+esc(t.tech):''}${t.when?' · '+esc(t.when):''}</span></span><span class="actions" style="gap:6px">${chip(t.pri)}${chip(t.col)}</span></li>`).join('')}</ul>`:'<p class="pb muted" style="margin:0">No service tickets.</p>'}</div>
+      ${tickets.length?`<ul class="cwlist">${tickets.map(t=>`<li class="cwtk" role="button" tabindex="0" data-act="tkOpen" data-id="${esc(t.id)}" aria-label="Open ticket ${esc(t.id)}"><span><span class="mono">${esc(t.id)}</span> <b>${esc(t.issue)}</b><br><span class="muted" style="font-size:12px">${esc(t.site)}${t.tech?' · '+esc(t.tech):''}${t.when?' · '+esc(t.when):''}</span></span><span class="actions" style="gap:6px">${chip(t.pri)}${chip(t.col)}</span></li>`).join('')}</ul>`:'<p class="pb muted" style="margin:0">No service tickets.</p>'}</div>
      <div class="panel"><div class="ph"><h2>Service contracts</h2><button class="btn sm ghost" data-go="contracts">All →</button></div><div class="pb">${(S.contracts||[]).filter(k=>sameName(k.client,c.name)).map(k=>{const u=ctUsage(k);return `<div class="kv"><span>Contract</span><b><button class="rowlnk" data-act="ctOpen" data-id="${k.id}" data-go="contracts" style="color:var(--accent)">${esc(k.title||k.no)}</button></b><span>Type</span><b>${esc(CT_TYPE(k.type)[1])}</b><span>Ends</span><b>${k.end?fmtD(k.end):'—'}</b><span>Status</span><b>${chip(ctStatus(k))}</b>${k.type!=='fixed'?`<span>Hours this period</span><b>${tbHrs(u.used)}${u.incl?' of '+tbHrs(u.incl):''}</b>`:''}</div>`}).join('<hr>')}${ags.length?ags.map(a=>`<div class="kv"><span>Plan</span><b>${esc(a.plan)}</b><span>Renews</span><b>${esc(a.renews)}</b><span>Status</span><b>${chip(a.status)}</b></div>`).join('<hr>'):((S.contracts||[]).some(k=>sameName(k.client,c.name))?'':'<p class="muted" style="margin:0">No service contract. Offer one when the install closes out.</p>')}</div></div></div>`;
   else if(tab==='history'){const tl=cwTimeline(c,list);
     body=`<div class="panel"><div class="ph"><h2>Notes and history</h2><span class="muted mono" style="font-size:12px">${tl.length}</span></div>
