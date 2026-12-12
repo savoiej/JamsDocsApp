@@ -9015,7 +9015,11 @@ function ctTypeFields(){const ty=($('#ceY')||{}).value;if(!ty)return;document.qu
 
 function ctVisitDialog(cid,vid){const live=S.contracts.filter(ctLive);let c=ctFind(cid)||live[0];if(!c)return;const v=vid?(c.visits||[]).find(x=>x.id===vid):null;
   const iv=v&&v.inv&&invById(v.inv),locked=!!(iv&&!iv.void);S.ctv={cid:c.id,vid:vid||null};const x=v||{day:isoDay(0),service:(c.services||[])[0]||'Onsite support',tech:S.ui.tbWho||tbWho()[0],hrs:1,ah:false,site:String(c.sites||'').split('\n')[0]||'',ticket:'',note:''};
-  const tix=S.tickets.filter(t=>String(t.site||'').toLowerCase().startsWith(String(c.client).toLowerCase())).slice(0,40);const dis=locked?' disabled':'';
+  /* every open ticket can be picked; this contract's client comes first, and a ticket already linked stays listed even once it's closed */
+  const cl=String(c.client||'').toLowerCase(),mine=t=>t.ct===c.id||(!!cl&&String(t.site||'').toLowerCase().startsWith(cl));
+  const tix=S.tickets.filter(t=>t.col!=='Completed'||t.id===x.ticket),tMine=tix.filter(mine),tOther=tix.filter(t=>!mine(t));
+  const tOpt=t=>`<option value="${esc(t.id)}"${t.id===x.ticket?' selected':''}>${esc(t.id)} · ${esc(clip(t.issue||'',40))}${mine(t)?'':` · ${esc(clip(t.site||'',24))}`}${t.col&&t.col!=='Open'?` (${esc(t.col)})`:''}</option>`;
+  const dis=locked?' disabled':'';
   const ov=$('#overlay');ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cvHd"><div class="dlgtop"><span>SERVICE VISIT</span><button class="btn sm" data-act="closeOverlay">Close</button></div>
    <div class="bform" style="padding:18px"><h2 id="cvHd" style="margin:0;font-family:var(--f-display);font-size:26px">${v?'Service visit':'Log a service visit'}</h2>
     ${locked?`<p class="note">This visit is on invoice ${esc(iv.no)}. Delete or void that invoice to change it.</p>`:''}
@@ -9023,7 +9027,7 @@ function ctVisitDialog(cid,vid){const live=S.contracts.filter(ctLive);let c=ctFi
     <div class="row2"><label class="field" for="cvD">Date<input id="cvD" type="date" value="${esc(x.day)}"${dis}></label><label class="field" for="cvS">Service<select id="cvS"${dis}>${[...new Set([...(c.services||[]),...CT_SERVICES,x.service].filter(Boolean))].map(s=>`<option${s===x.service?' selected':''}>${esc(s)}</option>`).join('')}</select></label></div>
     <div class="row2"><label class="field" for="cvT">Tech<input id="cvT" list="cvTL" value="${esc(x.tech||'')}" autocomplete="off"${dis}><datalist id="cvTL">${tbWho().map(w=>`<option value="${esc(w)}">`).join('')}</datalist></label><label class="field" for="cvH">Hours<input id="cvH" type="number" min="0.25" step="0.25" value="${esc(x.hrs)}"${dis}></label></div>
     <div class="row2"><label class="field" for="cvSi">Site<input id="cvSi" list="cvSL" value="${esc(x.site||'')}" autocomplete="off"${dis}><datalist id="cvSL">${String(c.sites||'').split('\n').filter(Boolean).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></label>
-     <label class="field" for="cvK">Ticket<select id="cvK"${dis}><option value="">None</option>${tix.map(t=>`<option value="${esc(t.id)}"${t.id===x.ticket?' selected':''}>${esc(t.id)} · ${esc(clip(t.issue,40))}</option>`).join('')}</select></label></div>
+     <label class="field" for="cvK">Ticket<select id="cvK"${dis}><option value="">${tix.length?'None':'None (no open tickets)'}</option>${tMine.length?`<optgroup label="${esc(c.client)}">${tMine.map(tOpt).join('')}</optgroup>`:''}${tOther.length?`<optgroup label="${tMine.length?'Other open tickets':'Open tickets'}">${tOther.map(tOpt).join('')}</optgroup>`:''}</select></label></div>
     <label class="field" for="cvN">Work done<textarea id="cvN" rows="3" placeholder="What you did and anything still open"${dis}>${esc(x.note||'')}</textarea></label>
     <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="cvA"${x.ah?' checked':''}${dis}> After hours (billed at ${money(ctAHRate(c))}/h, outside included hours)</label></div>
    <div class="dlgfoot">${v&&!locked?'<button class="btn danger" data-act="ctVisitDel">Delete</button><span style="flex:1"></span>':''}<button class="btn" data-act="closeOverlay">${locked?'Close':'Cancel'}</button>${locked?'':`<button class="btn primary" data-act="ctVisitSave">${v?'Save':'Log visit'}</button>`}</div></div>`;
