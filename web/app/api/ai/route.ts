@@ -15,7 +15,9 @@ const MODELS: Record<string, string> = {
   complex: process.env.ANTHROPIC_MODEL_COMPLEX || "claude-opus-5-5",
 };
 
-const apiKey = () => process.env.ANTHROPIC_API_KEY || process.env.ClaudeSITREP || "";
+// stray spaces, line breaks or quotes from pasting into Vercel make Anthropic answer "invalid x-api-key"
+const clean = (v?: string) => (v || "").trim().replace(/^["']+|["']+$/g, "").trim();
+const apiKey = () => clean(process.env.ANTHROPIC_API_KEY) || clean(process.env.ClaudeSITREP);
 
 async function allowed() {
   const { userId, profile } = await getViewer();
