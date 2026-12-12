@@ -9019,19 +9019,31 @@ function ctVisitDialog(cid,vid){const live=S.contracts.filter(ctLive);let c=ctFi
   const cl=String(c.client||'').toLowerCase(),mine=t=>t.ct===c.id||(!!cl&&String(t.site||'').toLowerCase().startsWith(cl));
   const tix=S.tickets.filter(t=>t.col!=='Completed'||t.id===x.ticket),tMine=tix.filter(mine),tOther=tix.filter(t=>!mine(t));
   const tOpt=t=>`<option value="${esc(t.id)}"${t.id===x.ticket?' selected':''}>${esc(t.id)} · ${esc(clip(t.issue||'',40))}${mine(t)?'':` · ${esc(clip(t.site||'',24))}`}${t.col&&t.col!=='Open'?` (${esc(t.col)})`:''}</option>`;
-  const dis=locked?' disabled':'';
+  const dis=locked?' disabled':'';/* site, ticket and work done never change the bill, so they stay editable on an invoiced visit */
   const ov=$('#overlay');ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cvHd"><div class="dlgtop"><span>SERVICE VISIT</span><button class="btn sm" data-act="closeOverlay">Close</button></div>
    <div class="bform" style="padding:18px"><h2 id="cvHd" style="margin:0;font-family:var(--f-display);font-size:26px">${v?'Service visit':'Log a service visit'}</h2>
-    ${locked?`<p class="note">This visit is on invoice ${esc(iv.no)}. Delete or void that invoice to change it.</p>`:''}
+    ${locked?`<p class="note">This visit is on invoice ${esc(iv.no)}, so its date, service, tech, hours and after-hours setting are locked. You can still change the site, ticket and work done. To change the rest, delete or void that invoice.</p>`:''}
     <label class="field" for="cvC">Contract<select id="cvC"${dis||v?' disabled':''}>${(v?[c]:live).map(y=>`<option value="${y.id}"${y.id===c.id?' selected':''}>${esc(y.client)} · ${esc(y.title||y.no)}</option>`).join('')}</select></label>
     <div class="row2"><label class="field" for="cvD">Date<input id="cvD" type="date" value="${esc(x.day)}"${dis}></label><label class="field" for="cvS">Service<select id="cvS"${dis}>${[...new Set([...(c.services||[]),...CT_SERVICES,x.service].filter(Boolean))].map(s=>`<option${s===x.service?' selected':''}>${esc(s)}</option>`).join('')}</select></label></div>
     <div class="row2"><label class="field" for="cvT">Tech<input id="cvT" list="cvTL" value="${esc(x.tech||'')}" autocomplete="off"${dis}><datalist id="cvTL">${tbWho().map(w=>`<option value="${esc(w)}">`).join('')}</datalist></label><label class="field" for="cvH">Hours<input id="cvH" type="number" min="0.25" step="0.25" value="${esc(x.hrs)}"${dis}></label></div>
-    <div class="row2"><label class="field" for="cvSi">Site<input id="cvSi" list="cvSL" value="${esc(x.site||'')}" autocomplete="off"${dis}><datalist id="cvSL">${String(c.sites||'').split('\n').filter(Boolean).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></label>
-     <label class="field" for="cvK">Ticket<select id="cvK"${dis}><option value="">${tix.length?'None':'None (no open tickets)'}</option>${tMine.length?`<optgroup label="${esc(c.client)}">${tMine.map(tOpt).join('')}</optgroup>`:''}${tOther.length?`<optgroup label="${tMine.length?'Other open tickets':'Open tickets'}">${tOther.map(tOpt).join('')}</optgroup>`:''}</select></label></div>
-    <label class="field" for="cvN">Work done<textarea id="cvN" rows="3" placeholder="What you did and anything still open"${dis}>${esc(x.note||'')}</textarea></label>
+    <div class="row2"><label class="field" for="cvSi">Site<input id="cvSi" list="cvSL" value="${esc(x.site||'')}" autocomplete="off"><datalist id="cvSL">${String(c.sites||'').split('\n').filter(Boolean).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></label>
+     <label class="field" for="cvK">Ticket<select id="cvK" data-ref="${esc(x.ticketRef||'')}"><option value="">${tix.length?'None':'None (no open tickets)'}</option>${tMine.length?`<optgroup label="${esc(c.client)}">${tMine.map(tOpt).join('')}</optgroup>`:''}${tOther.length?`<optgroup label="${tMine.length?'Other open tickets':'Open tickets'}">${tOther.map(tOpt).join('')}</optgroup>`:''}</select></label></div>
+    <label class="field" for="cvN">Work done<textarea id="cvN" rows="3" placeholder="What you did and anything still open">${esc(x.note||'')}</textarea></label>
     <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="cvA"${x.ah?' checked':''}${dis}> After hours (billed at ${money(ctAHRate(c))}/h, outside included hours)</label></div>
-   <div class="dlgfoot">${v&&!locked?'<button class="btn danger" data-act="ctVisitDel">Delete</button><span style="flex:1"></span>':''}<button class="btn" data-act="closeOverlay">${locked?'Close':'Cancel'}</button>${locked?'':`<button class="btn primary" data-act="ctVisitSave">${v?'Save':'Log visit'}</button>`}</div></div>`;
-  ov.hidden=false}
+   <div class="dlgfoot">${v&&!locked?'<button class="btn danger" data-act="ctVisitDel">Delete</button><span style="flex:1"></span>':''}<button class="btn" data-act="closeOverlay">Cancel</button><button class="btn primary" data-act="ctVisitSave">${v?'Save':'Log visit'}</button></div></div>`;
+  ov.hidden=false;ctNetTickets(x)}
+/* open network tickets (the SITREP network side keeps its own tickets, per network) join the visit's Ticket list */
+let NLTIX={at:0,list:null};
+async function nlOpenTickets(){if(!DBX)return [];if(NLTIX.list&&Date.now()-NLTIX.at<60e3)return NLTIX.list;
+  const out=[];try{const ps=await DBX.collection(NL_PREFIX+'projects').get();
+    await Promise.all(ps.docs.map(async pd=>{const pr=pd.data()||{},pid=pd.id;const ts=await DBX.collection(`${NL_PREFIX}projects/${pid}/tickets`).get();
+      ts.docs.forEach(td=>{const t=td.data()||{};out.push({ref:`nl:${pid}:${td.id}`,no:'T-'+(t.num||td.id.slice(-4)),title:t.title||'',net:pr.name||'Network',status:t.status||'Open'})})}))}catch(e){return []}
+  out.sort((a,b)=>a.net.localeCompare(b.net)||a.no.localeCompare(b.no,undefined,{numeric:true}));NLTIX={at:Date.now(),list:out};return out}
+async function ctNetTickets(x){const sel=$('#cvK');if(!sel)return;const all=await nlOpenTickets(),cur=sel.dataset.ref||'';
+  const list=all.filter(t=>!['Resolved','Closed'].includes(t.status)||t.ref===cur);if(!list.length||!document.body.contains(sel))return;
+  const g=document.createElement('optgroup');g.label='Network tickets';
+  list.forEach(t=>{const o=document.createElement('option');o.value=t.ref;o.dataset.no=t.no;o.textContent=`${t.no} · ${clip(t.title,36)} · ${clip(t.net,22)}${t.status&&t.status!=='Open'?` (${t.status})`:''}`;if(t.ref===cur)o.selected=true;g.appendChild(o)});
+  sel.appendChild(g);if(sel.options[0]&&!sel.options[0].value)sel.options[0].textContent='None'}
 
 /* what an invoice for this contract would hold, for the chosen dates */
 function ctBillCalc(c,o){const lines=[],vis=ctUnbilledVisits(c).filter(v=>v.day>=o.from&&v.day<=o.to),used=[],rate=ctRate(c),ah=ctAHRate(c);const d0=s=>fmtD(s).replace(/, \d{4}$/,'');
@@ -9089,8 +9101,11 @@ Object.assign(A,{
     const cl=ctClient(c);if(cl){clog(cl,`${c.no} renewed to ${fmtD(c.end)}`);saveClients()}saveContracts();R.contracts();toast(`${c.no} renewed through ${fmtD(c.end)}.`)},
   ctVisit(el){if(el&&el.dataset&&el.dataset.v){ctVisitDialog(el.dataset.id,el.dataset.v);return}ctVisitDialog(el&&el.dataset?el.dataset.id:S.ui.ctId)},
   ctVisitSave(){const o=S.ctv;const c=ctFind(o.vid?o.cid:$('#cvC').value);if(!c)return;const h=parseFloat($('#cvH').value);if(!(h>0)){toast('Enter hours greater than zero.');return}
-    const v={day:$('#cvD').value||isoDay(0),service:$('#cvS').value,tech:$('#cvT').value.trim(),hrs:r2(h),site:$('#cvSi').value.trim(),ticket:$('#cvK').value,note:$('#cvN').value.trim(),ah:$('#cvA').checked};
-    c.visits=c.visits||[];if(o.vid){const x=c.visits.find(y=>y.id===o.vid);Object.assign(x,v)}else c.visits.push(Object.assign({id:'cv'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)},v));
+    const kSel=$('#cvK'),kOpt=kSel.selectedOptions[0],kVal=kSel.value,isNet=kVal.startsWith('nl:');
+    const v={day:$('#cvD').value||isoDay(0),service:$('#cvS').value,tech:$('#cvT').value.trim(),hrs:r2(h),site:$('#cvSi').value.trim(),ticket:isNet?(kOpt&&kOpt.dataset.no)||kVal:kVal,ticketRef:isNet?kVal:'',note:$('#cvN').value.trim(),ah:$('#cvA').checked};
+    c.visits=c.visits||[];const prev=o.vid&&c.visits.find(y=>y.id===o.vid),piv=prev&&prev.inv&&invById(prev.inv);
+    if(prev&&piv&&!piv.void){Object.assign(prev,{site:v.site,ticket:v.ticket,ticketRef:v.ticketRef,note:v.note});saveContracts();closeOverlay();if(S.view==='contracts')R.contracts();toast('Visit updated. The invoiced hours are unchanged.');return}
+    if(o.vid){const x=c.visits.find(y=>y.id===o.vid);Object.assign(x,v)}else c.visits.push(Object.assign({id:'cv'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)},v));
     if(v.tech)S.ui.tbWho=v.tech;
     if(v.ticket){const t=S.tickets.find(x=>x.id===v.ticket);if(t&&typeof tkLog==='function'){tkLog(t,`${tbHrs(v.hrs)} h ${v.service.toLowerCase()} logged on ${c.no}${v.note?': '+v.note:''}`)}}
     saveContracts();closeOverlay();if(S.view==='contracts')R.contracts();const u=ctUsage(c);toast(`Logged ${tbHrs(v.hrs)} h on ${c.no}.${u.incl&&u.used>u.incl?` ${c.client} is ${tbHrs(u.used-u.incl)} h over the included hours.`:''}`)},
