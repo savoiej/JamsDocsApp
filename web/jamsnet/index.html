@@ -9066,8 +9066,8 @@ async function ctNetTickets(x){const sel=$('#cvK');if(!sel)return;const all=awai
 function ivDescHTML(d){const L=String(d||'').split('\n').map(x=>x.trim()).filter(Boolean);if(!L.length)return '—';return esc(L[0])+L.slice(1).map(x=>`<span class="ivsub">${esc(x)}</span>`).join('')}
 /* a network ticket that matches a project task or a ticket number (by its title or the client's ticket number) */
 function nlTicketFor(key){const k=String(key||'').trim().toLowerCase();if(!k)return null;return (NLTIX.list||[]).find(t=>[t.title,t.cref].some(x=>String(x||'').trim().toLowerCase()===k))||null}
-/* a note on one line: line breaks inside it become spaces (notes are often wrapped mid-sentence) */
-const oneLine=x=>String(x||'').split(/\n+/).map(l=>l.replace(/^\s*\|+/,'').trim()).filter(Boolean).join(' ').replace(/\s*\|\s*/g,' ').replace(/([a-z)])\.([A-Z])/g,'$1. $2').replace(/\s{2,}/g,' ').replace(/[.;\s]+$/,'');
+/* a note on one line: a wrapped line (ending in a space, or mid-sentence) joins with a space; a separate item gets "; " */
+const oneLine=x=>String(x||'').split(/\n+/).map(l=>l.replace(/^\s*\|+/,'')).filter(l=>l.trim()).reduce((o,l,i,A)=>{const t=l.trim();if(!i)return t;const pv=A[i-1];return o+(/\s$/.test(pv)||/[.!?;:,]\s*$/.test(pv)||!/^[A-Z0-9]/.test(t)?' ':'; ')+t},'').replace(/\s*\|\s*/g,' ').replace(/([a-z)])\.([A-Z])/g,'$1. $2').replace(/\s{2,}/g,' ').replace(/[.;\s]+$/,'');
 /* a timestamp's local day as YYYY-MM-DD; ticket notes written in a line's date range go on that line */
 const nlDay=ts=>{const d=new Date(ts);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const notesIn=(ns,a,b)=>(ns||[]).filter(n=>!n.day||(n.day>=a&&n.day<=(b||a))).map(n=>n.text);
