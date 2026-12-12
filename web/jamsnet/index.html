@@ -1235,6 +1235,10 @@ body.tech .money{display:none!important}
 .ivt .ivlogo-at-center{flex-direction:column;align-items:center;text-align:center}.ivt .ivlogo-at-center .ivtitle{margin:6px 0 0}
 .ivt .ivlogo{object-fit:contain;flex:none}.ivt .ivlogo-s{width:44px;height:44px}.ivt .ivlogo-m{width:68px;height:68px}.ivt .ivlogo-l{width:100px;height:100px}
 .ivt .ivorg{flex:1;min-width:0;color:#4a5060;font-size:12px;line-height:1.5}.ivt .ivname{font-size:17px;font-weight:700;color:#17171c;letter-spacing:.01em}
+.ivt .ivtitlebox{margin-left:auto;text-align:right}.ivt .ivtitlebox .ivtitle{margin-left:0}
+.ivt .ivno{margin-top:6px;font-size:15px;font-weight:600;color:#3a4250;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.ivt-modern .ivno{color:#fff;opacity:.92}
+.ivt .ivlogo-at-center .ivtitlebox{margin:6px 0 0;text-align:center}
 .ivt .ivtitle{margin-left:auto;font-size:28px;font-weight:700;color:var(--ivac);text-transform:uppercase;letter-spacing:.04em;line-height:1}
 .ivt .ivmid{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:18px;align-items:start;margin-bottom:18px}
 .ivt{container-type:inline-size}
@@ -12144,7 +12148,7 @@ function invDocHTML(v){const T=acTpl(),sh=T.show,L=T.labels,c=v._client||clientB
   const cols=[sh.qty,sh.rate].filter(Boolean).length;
   const bill=`<div class="ivbill"><span class="ivlbl">Bill to</span><b>${esc(c.name)}</b>${sh.billContact&&pc?`<span>Attn: ${esc(pc.name)}${pc.title?', '+esc(pc.title):''}</span>`:''}${sh.billAddr&&c.address?`<span>${esc(c.address)}</span>`:''}${sh.billEmail&&pc&&pc.email?`<span>${esc(pc.email)}</span>`:''}</div>`;
   const dueBox=sh.dueBox?`<div class="ivduebox"><span>${st==='Paid'?'Paid in full':'Amount due'}</span><b>${money2(bal)}</b>${st!=='Paid'&&sh.due&&v.due?`<small>by ${fmtD(v.due)}</small>`:''}</div>`:'';
-  const head=`<div class="ivhead ivlogo-at-${T.logo}">${T.logo==='right'?'':logo}<div class="ivorg"><div class="ivname">${esc(firm())}</div>${org.map(x=>`<div>${esc(x)}</div>`).join('')}</div>${T.logo==='right'?logo:''}<div class="ivtitle">${esc(T.title||'Invoice')}</div></div>`;
+  const head=`<div class="ivhead ivlogo-at-${T.logo}">${T.logo==='right'?'':logo}<div class="ivorg"><div class="ivname">${esc(firm())}</div>${org.map(x=>`<div>${esc(x)}</div>`).join('')}</div>${T.logo==='right'?logo:''}<div class="ivtitlebox"><div class="ivtitle">${esc(T.title||'Invoice')}</div>${v.no?`<div class="ivno">${esc(v.no)}</div>`:''}</div></div>`;
   return `<div class="doc invdoc ivt ivt-${T.layout} ivf-${T.font}" style="--ivac:${esc(T.accent||'#4373C4')}">
    ${head}
    <div class="ivmid">${bill}<dl class="ivmeta">${meta.map(([a,b])=>`<div><dt>${a}</dt><dd${String(b).length>14?' class="ivw"':''}>${b}</dd></div>`).join('')}</dl>${dueBox}</div>
@@ -12158,7 +12162,7 @@ function invDocHTML(v){const T=acTpl(),sh=T.show,L=T.labels,c=v._client||clientB
    <tr class="ivgrand ivbal"><td colspan="${cols+1}">Balance due</td><td class="n">${money2(bal)}</td></tr></tfoot></table>
    ${v.notes?`<p class="ivnotes">${esc(v.notes)}</p>`:''}
    ${sh.payLink&&v.payToken&&st!=='Void'&&st!=='Draft'&&k.bal>0.005?`<p class="ivpay"><b>Pay online by card or bank transfer:</b> <a href="${esc(payLink(v))}" target="_blank" rel="noopener">${esc(payLink(v))}</a></p>`:''}
-   ${(T.payInstr||SETTINGS.payNote)?`<div class="ivfoot-sec"><b>How to pay</b><p>${esc(T.payInstr||SETTINGS.payNote)} <span class="mono">${esc(v.no)}</span></p></div>`:''}
+   ${(T.payInstr||SETTINGS.payNote)?`<div class="ivfoot-sec"><b>How to pay</b><p>${esc(T.payInstr||SETTINGS.payNote)}</p></div>`:''}
    ${T.lateFee?`<div class="ivfoot-sec"><b>Late payments</b><p>${esc(T.lateFee)}</p></div>`:''}
    ${T.tc?`<div class="ivfoot-sec"><b>Terms &amp; conditions</b><p>${esc(T.tc)}</p></div>`:''}
    ${sh.signature?'<div class="ivsign"><div><span></span>Customer signature</div><div><span></span>Date</div></div>':''}
