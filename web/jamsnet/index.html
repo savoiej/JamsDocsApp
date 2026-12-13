@@ -10007,7 +10007,11 @@ function cloudPayloads(){const out={},J=o=>JSON.stringify(o);
   out['meta/settings']=J(SETTINGS);out['meta/clients']=J(S.clients);out['meta/invoices']=J(S.invoices);if(!S.tech)out['meta/books']=J(acB());
   out['meta/service']=J({agreements:S.agreements,tseq:S.tseq,pipeline:S.pipeline,ticketsChunked:true});
   {const CH=100,n=Math.max(1,Math.ceil(S.tickets.length/CH)),m=Math.max(n,CLOUD.tkMax||0);for(let k=0;k<m;k++)out['meta/tickets-'+k]=J(k<n?S.tickets.slice(k*CH,(k+1)*CH):[]);CLOUD.tkMax=m}
-  out['meta/library']=J(libPayload());out['meta/contracts']=J(S.contracts||[]);
+  /* the library goes in pieces under the size limit (a big price list is several MB); meta/library keeps the edits and deletions of built-in products */
+  {const L=libPayload(),parts=[];let cur=[],sz=0;L.lib.forEach(x=>{const n=JSON.stringify(x).length+1;if(cur.length&&sz+n>200000){parts.push(cur);cur=[];sz=0}cur.push(x);sz+=n});if(cur.length)parts.push(cur);
+   const m=Math.max(parts.length,CLOUD.libMax||0);for(let k=0;k<m;k++)out['meta/library-'+k]=J(parts[k]||[]);CLOUD.libMax=m;
+   out['meta/library']=J({lib:[],libOv:L.libOv,libDel:L.libDel,parts:parts.length})}
+  out['meta/contracts']=J(S.contracts||[]);
   out['meta/inbox']=J(INBOX);
   if(S.tech){delete out['meta/invoices'];delete out['meta/contracts'];delete out['meta/inbox']}
   {const CH=100,n=Math.max(1,Math.ceil(S.registers.length/CH)),m=Math.max(n,CLOUD.regMax||0);for(let k=0;k<m;k++)out['meta/registers-'+k]=J(k<n?S.registers.slice(k*CH,(k+1)*CH):[]);CLOUD.regMax=m}
@@ -10018,11 +10022,11 @@ function cloudPayloads(){const out={},J=o=>JSON.stringify(o);
 async function cloudFlush(){
   if(!DBX||!CLOUD.ready)return;if(CLOUD.busy){CLOUD.pending=true;return}CLOUD.busy=true;
   try{const todo=Object.entries(cloudPayloads()).filter(([k,v])=>CLOUD.last[k]!==v);
-    if(todo.length)setSync('busy','Saving…');
+    let big=false;if(todo.length)setSync('busy','Saving…');
     for(const [k,v] of todo){
-      if(v.length>250000){if(!CLOUD.warned){CLOUD.warned=true;toast('One project is too large to save to the app. Remove a plan image or split the project.')}continue}
+      if(v.length>250000){if(!CLOUD.warned){CLOUD.warned=true;toast(k.startsWith('projects/')?'One project is too large to save to the app. Remove a plan image or split the project.':`Couldn’t save ${k.replace(/^meta\//,'')} to the app: it’s too large. It stays in this browser only.`)}big=true;continue}
       await DBX.doc(k).set({json:v,at:Date.now()});CLOUD.last[k]=v}
-    setSync('live','Saved to the app')}
+    big?setSync('err','Not everything saved · too large'):setSync('live','Saved to the app')}
   catch(e){
     if(e&&(e.code==='not_granted'||e.code==='revoked'||e.code==='capability_disabled')){setSync('local','View only · changes stay in this browser');CLOUD.ready=false}
     else{setSync('err','Not saved yet · retrying');setTimeout(cloudFlush,8000);if(e&&e.code==='quota_exceeded')toast('The app’s storage is full: '+e.message)}}
@@ -10042,6 +10046,7 @@ function applyCloud(meta,pjs){
   {const ks=Object.keys(meta).filter(k=>/^tickets-\d+$/.test(k)).sort((a,b)=>+a.split('-')[1]-+b.split('-')[1]);if(ks.length){const all=[];ks.forEach(k=>{const o=P(meta[k]);if(Array.isArray(o))all.push(...o)});S.tickets=all;CLOUD.tkMax=ks.length}}
   {const ks=Object.keys(meta).filter(k=>/^registers-\d+$/.test(k)).sort((a,b)=>+a.split('-')[1]-+b.split('-')[1]);if(ks.length){const all=[];ks.forEach(k=>{const o=P(meta[k]);if(Array.isArray(o))all.push(...o)});S.registers=all;CLOUD.regMax=ks.length;try{localStorage.setItem(RKEY,JSON.stringify(all))}catch(e){}}}
   {const ks=Object.keys(meta).filter(k=>/^inventory-\d+$/.test(k)).sort((a,b)=>+a.split('-')[1]-+b.split('-')[1]);if(ks.length){const all=[];ks.forEach(k=>{const o=P(meta[k]);if(Array.isArray(o))all.push(...o)});S.inventory=all;CLOUD.invMax=ks.length;try{localStorage.setItem(IKEY2,JSON.stringify(all))}catch(e){}}}
+  {const ks=Object.keys(meta).filter(k=>/^library-\d+$/.test(k)).sort((a,b)=>+a.split('-')[1]-+b.split('-')[1]);if(ks.length){const o=(meta.library&&P(meta.library))||{};const all=[...(o.lib||[])];ks.forEach(k=>{const a=P(meta[k]);if(Array.isArray(a))all.push(...a)});o.lib=all;meta.library=JSON.stringify(o);CLOUD.libMax=ks.length;CLOUD.libSplit=true}}
   if(meta.library){const o=P(meta.library);if(o){lib=BASE_LIB.map(p=>JSON.parse(JSON.stringify(p)));(o.lib||[]).forEach(p=>{if(!byId(p.id))lib.push(p)});
     Object.entries(o.libOv||{}).forEach(([id,v])=>{const p=byId(id);if(p)Object.assign(p,v)});(o.libDel||[]).forEach(id=>{lib=lib.filter(p=>p.id!==id)})}}
   const list=pjs.map(([id,raw])=>{const e=P(raw);return e&&e.id?e:null}).filter(Boolean);
@@ -10068,7 +10073,7 @@ async function cloudBoot(){
   if(!db){setSync('local','Saved in this browser only');if(S.view==='settings')R.settings();return}
   DBX=db;setSync('busy','Loading your saved work…');
   try{
-    const [ps,ms,dz]=await Promise.all([db.collection('projects').limit(500).get(),db.collection('meta').limit(200).get(),db.collection('designs').limit(200).get().catch(()=>null)]);
+    const [ps,ms,dz]=await Promise.all([db.collection('projects').limit(500).get(),db.collection('meta').limit(1000).get(),db.collection('designs').limit(200).get().catch(()=>null)]);
     if(dz&&!S.tech)dcApplyCloud(dz.docs.map(d=>{const x=d.data();return x&&typeof x.json==='string'?x.json:null}).filter(Boolean));
     const meta={};ms.docs.forEach(d=>{const x=d.data();if(x&&typeof x.json==='string')meta[d.id]=x.json});
     const pjs=ps.docs.map(d=>{const x=d.data();return x&&typeof x.json==='string'?[d.id,x.json]:null}).filter(Boolean);
